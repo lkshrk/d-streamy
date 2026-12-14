@@ -114,15 +114,15 @@ impl PortalStream {
         let cursor_modes = proxy
             .available_cursor_modes()
             .await
-            .unwrap_or_else(|_| CursorMode::Embedded.into());
-        let cursor_mode = if cursor_modes.contains(CursorMode::Embedded) {
-            CursorMode::Embedded
+            .unwrap_or(CursorMode::EMBEDDED);
+        let cursor_mode = if cursor_modes.contains(CursorMode::EMBEDDED) {
+            CursorMode::EMBEDDED
         } else {
-            CursorMode::Hidden
+            CursorMode::HIDDEN
         };
         let options = SelectSourcesOptions::default()
             .set_cursor_mode(cursor_mode)
-            .set_sources(SourceType::Monitor | SourceType::Window)
+            .set_sources(SourceType::MONITOR | SourceType::WINDOW)
             .set_multiple(false)
             .set_persist_mode(PersistMode::ExplicitlyRevoked)
             .set_restore_token(restore_token);
