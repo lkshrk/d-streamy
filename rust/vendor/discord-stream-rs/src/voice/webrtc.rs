@@ -1257,6 +1257,13 @@ mod tests {
     }
 
     fn ready_dave() -> DaveHandler {
+        let mut client = ready_dave_lenient();
+        assert!(client.is_ready());
+        client.require_e2ee().unwrap();
+        client
+    }
+
+    fn ready_dave_lenient() -> DaveHandler {
         let mut server = dstreamy_mock_discord::dave::DaveServer::new(
             std::num::NonZeroU16::new(1).unwrap(),
             1,
@@ -1280,8 +1287,6 @@ mod tests {
         client.process_commit(&announce[2..]).unwrap();
         client.prepare_transition(tid, 1).unwrap();
         client.execute_transition(tid).unwrap();
-        assert!(client.is_ready());
-        client.require_e2ee().unwrap();
         client
     }
 
@@ -1322,6 +1327,44 @@ mod tests {
             client
                 .encrypt(MediaType::VIDEO, Codec::H264, &[0x65, 0x88])
                 .is_ok()
+        );
+    }
+
+    #[test]
+    fn strict_media_is_refused_when_the_last_member_leaves() {
+        let mut client = ready_dave();
+        assert!(
+            client
+                .encrypt(MediaType::VIDEO, Codec::H264, &[0x65, 0x88])
+                .unwrap()
+                != [0x65, 0x88]
+        );
+        client.init(1).unwrap();
+        client.prepare_transition(0, 1).unwrap();
+        assert!(!client.is_ready());
+        assert!(matches!(
+            client.encrypt(MediaType::VIDEO, Codec::H264, &[0x65, 0x88]),
+            Err(crate::dave::DaveError::E2eeUnavailable(1))
+        ));
+    }
+
+    #[test]
+    fn lenient_media_falls_back_to_plaintext_when_the_last_member_leaves() {
+        let mut client = ready_dave_lenient();
+        assert!(
+            client
+                .encrypt(MediaType::VIDEO, Codec::H264, &[0x65, 0x88])
+                .unwrap()
+                != [0x65, 0x88]
+        );
+        client.init(1).unwrap();
+        client.prepare_transition(0, 1).unwrap();
+        assert!(!client.is_ready());
+        assert_eq!(
+            client
+                .encrypt(MediaType::VIDEO, Codec::H264, &[0x65, 0x88])
+                .unwrap(),
+            [0x65, 0x88]
         );
     }
 

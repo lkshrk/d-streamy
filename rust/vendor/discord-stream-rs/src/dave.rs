@@ -237,8 +237,9 @@ impl DaveHandler {
     /// Encrypts Opus, refusing unready passthrough when E2EE is required.
     pub fn encrypt_opus(&mut self, packet: &[u8]) -> Result<Vec<u8>, DaveError> {
         self.check_e2ee()?;
+        let group_ready = self.group_ready();
         match &mut self.inner {
-            Some(s) if self.protocol_version != 0 && s.is_ready() => {
+            Some(s) if group_ready => {
                 if !s.can_encrypt() {
                     return Err(DaveError::KeyPending);
                 }
@@ -259,8 +260,9 @@ impl DaveHandler {
         packet: &[u8],
     ) -> Result<Vec<u8>, DaveError> {
         self.check_e2ee()?;
+        let group_ready = self.group_ready();
         match &mut self.inner {
-            Some(s) if self.protocol_version != 0 && s.is_ready() => {
+            Some(s) if group_ready => {
                 if !s.can_encrypt() {
                     return Err(DaveError::KeyPending);
                 }
@@ -294,8 +296,12 @@ impl DaveHandler {
         self.group_ready() && self.inner.as_ref().is_some_and(|s| s.can_encrypt())
     }
 
+    /// davey 0.2 stays ready after a reinit; a rebuilt group with no key and no commit has no one to encrypt for.
     fn group_ready(&self) -> bool {
-        self.protocol_version != 0 && self.inner.as_ref().is_some_and(|s| s.is_ready())
+        self.protocol_version != 0
+            && self.inner.as_ref().is_some_and(|s| {
+                s.is_ready() && (s.can_encrypt() || s.status() == SessionStatus::ACTIVE)
+            })
     }
 
     /// Switch the protocol version on transition without touching the MLS session.
