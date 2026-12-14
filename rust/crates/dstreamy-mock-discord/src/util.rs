@@ -1,4 +1,4 @@
-use rand::Rng;
+use rand::RngExt;
 
 pub(crate) fn random_hex(bytes: usize) -> String {
     let mut rng = rand::rng();

@@ -6,7 +6,7 @@ use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use futures_util::{SinkExt, StreamExt};
 use rsa::pkcs8::EncodePublicKey;
-use rsa::{Oaep, RsaPrivateKey};
+use rsa::{Oaep, PrivateKey};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
@@ -193,14 +193,14 @@ fn parse_exchange(status: u16, body: &str) -> Result<String, RemoteAuthError> {
 }
 
 struct Keys {
-    private: RsaPrivateKey,
+    private: PrivateKey,
     spki: Vec<u8>,
     decrypts: u8,
 }
 
 impl Keys {
     fn generate() -> Result<Self, RemoteAuthError> {
-        let private = RsaPrivateKey::new(&mut rsa::rand_core::OsRng, 2048)
+        let private = PrivateKey::new(&mut rand::rng(), 2048)
             .map_err(|e| RemoteAuthError::Protocol(format!("generating the key: {e}")))?;
         let spki = private
             .to_public_key()
@@ -218,7 +218,6 @@ impl Keys {
         URL_SAFE_NO_PAD.encode(Sha256::digest(&self.spki))
     }
 
-    // Blinding reduces, but does not remove, the RUSTSEC-2023-0071 timing leak (ADR 0011).
     fn decrypt(&mut self, b64: &str) -> Result<Vec<u8>, RemoteAuthError> {
         if self.decrypts >= MAX_DECRYPTS {
             return Err(RemoteAuthError::Protocol(
@@ -230,7 +229,7 @@ impl Keys {
             .decode(b64)
             .map_err(|e| RemoteAuthError::Protocol(format!("bad base64: {e}")))?;
         self.private
-            .decrypt_blinded(&mut rsa::rand_core::OsRng, Oaep::new::<Sha256>(), &bytes)
+            .decrypt_blinded(&mut rand::rng(), Oaep::<Sha256>::new(), &bytes)
             .map_err(|e| RemoteAuthError::Protocol(format!("decrypting: {e}")))
     }
 
@@ -330,15 +329,15 @@ impl Session {
 
 #[cfg(test)]
 mod tests {
-    use rsa::RsaPublicKey;
+    use rsa::PublicKey;
     use rsa::pkcs8::DecodePublicKey;
 
     use super::*;
 
     fn encrypt_for(keys: &Keys, plain: &[u8]) -> String {
-        let public = RsaPublicKey::from_public_key_der(&keys.spki).unwrap();
+        let public = PublicKey::from_public_key_der(&keys.spki).unwrap();
         let bytes = public
-            .encrypt(&mut rsa::rand_core::OsRng, Oaep::new::<Sha256>(), plain)
+            .encrypt(&mut rand::rng(), Oaep::<Sha256>::new(), plain)
             .unwrap();
         STANDARD.encode(bytes)
     }
@@ -367,7 +366,7 @@ mod tests {
         let key = STANDARD
             .decode(reply["encoded_public_key"].as_str().unwrap())
             .unwrap();
-        assert!(RsaPublicKey::from_public_key_der(&key).is_ok());
+        assert!(PublicKey::from_public_key_der(&key).is_ok());
     }
 
     #[tokio::test]
