@@ -3,13 +3,11 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
-use davey::errors::{DecryptError, DecryptorDecryptError};
 use davey::{MediaType, OPUS_SILENCE_PACKET};
 use tokio::sync::mpsc;
 use webrtc::rtp::packet::Packet;
 
-use crate::dave::{DaveServer, DaveServerError, is_dave_frame};
-use crate::dave_frame;
+use crate::dave::{DaveServer, is_dave_frame};
 use crate::depacketize::{Depacketizer, VideoCodec};
 use crate::state::{RecordedAudioFrame, RecordedVideoFrame, Shared, VoiceKind};
 
@@ -39,18 +37,6 @@ struct Assembly {
     broken: bool,
 }
 
-/// Prefix of a drop explained by receive-side reordering: its nonce is below the other track's frame that set davey's baseline for the current key.
-pub const REORDERED_DAVE_DROP: &str = "DAVE frame overtaken by the other track at a key's start: ";
-
-/// What davey's decryptor has seen under the current client key, per track (audio 0, video 1).
-#[derive(Default)]
-struct KeyOrder {
-    /// The track and nonce of the first frame davey decrypted under this key, which set its nonce baseline.
-    baseline: Option<(usize, u32)>,
-    newest: [Option<u32>; 2],
-    decrypted: [Option<u32>; 2],
-}
-
 pub(crate) struct Sink {
     shared: Arc<Shared>,
     kind: VoiceKind,
@@ -58,17 +44,6 @@ pub(crate) struct Sink {
     dave: SharedDave,
     negotiated: Negotiated,
     video: Assembly,
-    key_order: KeyOrder,
-}
-
-/// davey reports a nonce below its baseline and a failed authentication alike (`cryptor/decryptor.rs:130,159`).
-fn could_be_reordered(e: &DaveServerError) -> bool {
-    matches!(
-        e,
-        DaveServerError::Decrypt(DecryptError::DecryptionFailed(
-            DecryptorDecryptError::NoValidCryptorFound { .. }
-        ))
-    )
 }
 
 impl Sink {
@@ -92,7 +67,6 @@ impl Sink {
                 next_seq: None,
                 broken: false,
             },
-            key_order: KeyOrder::default(),
         };
         tokio::spawn(async move {
             while let Some(packet) = rx.recv().await {
@@ -205,40 +179,15 @@ impl Sink {
         let server = dave
             .as_mut()
             .ok_or_else(|| "DAVE frame without a DAVE session".to_owned())?;
-        let (name, track) = if media_type == MediaType::VIDEO {
-            ("video", 1)
+        let name = if media_type == MediaType::VIDEO {
+            "video"
         } else {
-            ("audio", 0)
+            "audio"
         };
-        let nonce = dave_frame::nonce(&frame);
-        let result = server.decrypt(media_type, &frame);
-        let Some(nonce) = nonce else {
-            return result
-                .map(|plain| (plain, true))
-                .map_err(|e| format!("DAVE decrypt ({name}): {e}"));
-        };
-        let order = &mut self.key_order;
-        // A track decrypts in rising nonce order under one key, so a decrypt that isn't rising means a new key started.
-        if result.is_ok() && order.decrypted[track].is_some_and(|d| nonce <= d) {
-            *order = KeyOrder::default();
-        }
-        let in_track_order = order.newest[track].is_none_or(|n| nonce > n);
-        order.newest[track] = order.newest[track].max(Some(nonce));
-        match result {
-            Ok(plain) => {
-                order.baseline.get_or_insert((track, nonce));
-                order.decrypted[track] = order.decrypted[track].max(Some(nonce));
-                Ok((plain, true))
-            }
-            Err(e)
-                if could_be_reordered(&e)
-                    && in_track_order
-                    && order.baseline.is_some_and(|(t, b)| t != track && nonce < b) =>
-            {
-                Err(format!("{REORDERED_DAVE_DROP}{name}: {e}"))
-            }
-            Err(e) => Err(format!("DAVE decrypt ({name}): {e}")),
-        }
+        server
+            .decrypt(media_type, &frame)
+            .map(|plain| (plain, true))
+            .map_err(|e| format!("DAVE decrypt ({name}): {e}"))
     }
 
     fn drop_frame(&self, reason: String) {
@@ -284,7 +233,6 @@ mod tests {
                 next_seq: None,
                 broken: false,
             },
-            key_order: KeyOrder::default(),
         }
     }
 
@@ -324,8 +272,10 @@ mod tests {
             .unwrap();
         let mut payload = cw.commit.clone();
         payload.extend(cw.welcome.unwrap());
-        let (_, announce) = server.on_commit_welcome(&payload).unwrap();
+        let (tid, announce) = server.on_commit_welcome(&payload).unwrap();
         client.process_commit(&announce[2..]).unwrap();
+        client.prepare_transition(tid, 1).unwrap();
+        client.execute_transition(tid).unwrap();
         client
     }
 
@@ -382,171 +332,23 @@ mod tests {
         client.encrypt(media, codec, frame).unwrap().to_vec()
     }
 
-    fn excused(e: &str, track: &str) -> bool {
-        e.starts_with(&format!("{REORDERED_DAVE_DROP}{track}"))
-    }
-
-    fn rekey(sink: &Sink, client: &mut DaveSession) -> Vec<u8> {
-        let mut dave = lock_dave(&sink.dave);
-        let server = dave.as_mut().unwrap();
-        let proposals = server.add_guest_proposal(8888).unwrap();
-        let cw = client
-            .process_proposals(
-                ProposalsOperationType::APPEND,
-                &proposals[1..],
-                Some(&[9999, 8888]),
-            )
-            .unwrap()
-            .unwrap();
-        let mut payload = cw.commit.clone();
-        payload.extend(cw.welcome.unwrap());
-        server.on_commit_welcome(&payload).unwrap().1
-    }
-
     #[test]
-    fn every_frame_a_new_key_frame_on_the_other_track_overtook_is_excused() {
+    fn a_frame_overtaken_by_the_other_track_still_decrypts() {
         let (server, mut client) = dave_pair();
         let mut sink = sink(Some(server));
-        let audio = [
-            seal(&mut client, MediaType::AUDIO),
-            seal(&mut client, MediaType::AUDIO),
-        ];
+        let early_audio = seal(&mut client, MediaType::AUDIO);
         let video = seal(&mut client, MediaType::VIDEO);
-        let late_video = seal(&mut client, MediaType::VIDEO);
-        let later_audio = seal(&mut client, MediaType::AUDIO);
         assert!(sink.decrypt(MediaType::VIDEO, video).is_ok());
-        for packet in audio.clone() {
-            let e = sink.decrypt(MediaType::AUDIO, packet).unwrap_err();
-            assert!(excused(&e, "audio"), "{e}");
-        }
-        assert!(sink.decrypt(MediaType::AUDIO, later_audio).is_ok());
-        assert!(sink.decrypt(MediaType::VIDEO, late_video).is_ok());
-        let e = sink
-            .decrypt(MediaType::AUDIO, audio[0].clone())
-            .unwrap_err();
-        assert!(!excused(&e, ""), "a replay: {e}");
+        assert!(sink.decrypt(MediaType::AUDIO, early_audio).is_ok());
     }
 
     #[test]
-    fn a_video_frame_behind_decrypted_audio_is_excused_too() {
-        let (server, mut client) = dave_pair();
-        let mut sink = sink(Some(server));
-        let video = seal(&mut client, MediaType::VIDEO);
-        assert!(
-            sink.decrypt(MediaType::AUDIO, seal(&mut client, MediaType::AUDIO))
-                .is_ok()
-        );
-        let e = sink.decrypt(MediaType::VIDEO, video).unwrap_err();
-        assert!(excused(&e, "video"), "{e}");
-    }
-
-    #[test]
-    fn a_frame_overtaken_on_its_own_track_is_a_real_loss() {
-        let (server, mut client) = dave_pair();
-        let mut sink = sink(Some(server));
-        let first = seal(&mut client, MediaType::AUDIO);
-        assert!(
-            sink.decrypt(MediaType::AUDIO, seal(&mut client, MediaType::AUDIO))
-                .is_ok()
-        );
-        assert!(
-            sink.decrypt(MediaType::VIDEO, seal(&mut client, MediaType::VIDEO))
-                .is_ok()
-        );
-        let e = sink.decrypt(MediaType::AUDIO, first).unwrap_err();
-        assert!(!excused(&e, ""), "{e}");
-    }
-
-    #[test]
-    fn a_new_participant_session_starts_its_own_baseline() {
-        let (server, mut client) = dave_pair();
-        let mut sink = sink(Some(server));
-        for media in [MediaType::AUDIO, MediaType::VIDEO] {
-            assert!(sink.decrypt(media, seal(&mut client, media)).is_ok());
-        }
-        let mut client = join(lock_dave(&sink.dave).as_mut().unwrap());
-        let audio = seal(&mut client, MediaType::AUDIO);
-        assert!(
-            sink.decrypt(MediaType::VIDEO, seal(&mut client, MediaType::VIDEO))
-                .is_ok()
-        );
-        let e = sink.decrypt(MediaType::AUDIO, audio).unwrap_err();
-        assert!(excused(&e, "audio"), "{e}");
-    }
-
-    #[test]
-    fn old_key_frames_after_a_rekey_count_toward_the_old_key_only() {
-        let (server, mut client) = dave_pair();
-        let mut sink = sink(Some(server));
-        let replayed = seal(&mut client, MediaType::AUDIO);
-        assert!(sink.decrypt(MediaType::AUDIO, replayed.clone()).is_ok());
-        assert!(
-            sink.decrypt(MediaType::VIDEO, seal(&mut client, MediaType::VIDEO))
-                .is_ok()
-        );
-        let announce = rekey(&sink, &mut client);
-        let old_key = seal(&mut client, MediaType::AUDIO);
-        assert!(sink.decrypt(MediaType::AUDIO, old_key).is_ok());
-        client.process_commit(&announce[2..]).unwrap();
-        let audio = seal(&mut client, MediaType::AUDIO);
-        assert!(
-            sink.decrypt(MediaType::VIDEO, seal(&mut client, MediaType::VIDEO))
-                .is_ok()
-        );
-        let e = sink.decrypt(MediaType::AUDIO, audio).unwrap_err();
-        assert!(excused(&e, "audio"), "{e}");
-        let e = sink.decrypt(MediaType::AUDIO, replayed).unwrap_err();
-        assert!(!excused(&e, ""), "an old-key replay: {e}");
-    }
-
-    #[test]
-    fn a_drop_while_neither_track_decrypted_is_a_real_loss() {
-        let (server, mut client) = dave_pair();
-        let mut sink = sink(Some(server));
-        let mut forged = seal(&mut client, MediaType::VIDEO);
-        forged[5] ^= 0xff;
-        for _ in 0..2 {
-            let e = sink.decrypt(MediaType::VIDEO, forged.clone()).unwrap_err();
-            assert!(!excused(&e, ""), "{e}");
-        }
-    }
-
-    #[test]
-    fn only_a_rejected_nonce_or_tag_can_be_receive_reordering() {
-        let no_cryptor = DecryptorDecryptError::NoValidCryptorFound {
-            media_type: MediaType::AUDIO,
-            encrypted_size: 0,
-            plaintext_size: 0,
-            manager_count: 1,
-        };
-        assert!(could_be_reordered(
-            &DecryptError::DecryptionFailed(no_cryptor).into()
-        ));
-        for e in [
-            DecryptError::NoDecryptorForUser,
-            DecryptError::DecryptionFailed(
-                DecryptorDecryptError::UnencryptedWhenPassthroughDisabled,
-            ),
-        ] {
-            assert!(!could_be_reordered(&e.into()));
-        }
-        assert!(!could_be_reordered(&DaveServerError::NoParticipant));
-    }
-
-    #[test]
-    fn a_dave_frame_without_a_participant_is_not_tagged() {
+    fn a_dave_frame_without_a_participant_is_a_decrypt_error() {
         let (_, mut client) = dave_pair();
         let server = DaveServer::new(NonZeroU16::new(1).unwrap(), CLIENT, 7, 9999).unwrap();
         let mut sink = sink(Some(server));
-        let video = client
-            .encrypt(
-                MediaType::VIDEO,
-                Codec::H264,
-                &[0, 0, 0, 1, 0x65, 0x88, 0x84, 0x00],
-            )
-            .unwrap()
-            .to_vec();
+        let video = seal(&mut client, MediaType::VIDEO);
         let e = sink.decrypt(MediaType::VIDEO, video).unwrap_err();
-        assert!(!excused(&e, ""), "{e}");
+        assert!(e.starts_with("DAVE decrypt (video)"), "{e}");
     }
 }

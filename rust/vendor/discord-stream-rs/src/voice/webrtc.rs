@@ -1276,61 +1276,94 @@ mod tests {
             .unwrap();
         let mut payload = cw.commit;
         payload.extend(cw.welcome.unwrap());
-        let (_, announce) = server.on_commit_welcome(&payload).unwrap();
+        let (tid, announce) = server.on_commit_welcome(&payload).unwrap();
         client.process_commit(&announce[2..]).unwrap();
+        client.prepare_transition(tid, 1).unwrap();
+        client.execute_transition(tid).unwrap();
         assert!(client.is_ready());
         client.require_e2ee().unwrap();
         client
     }
 
+    #[test]
+    fn dave_is_not_ready_until_the_media_key_transition_executes() {
+        let mut server = dstreamy_mock_discord::dave::DaveServer::new(
+            std::num::NonZeroU16::new(1).unwrap(),
+            1,
+            2,
+            9999,
+        )
+        .unwrap();
+        let mut client = DaveHandler::new(1, 2);
+        let key_package = client.init(1).unwrap().unwrap();
+        client
+            .set_external_sender(server.external_sender_package())
+            .unwrap();
+        let proposals = server.on_key_package(&key_package).unwrap();
+        let cw = client
+            .process_proposals(proposals[0], &proposals[1..], &[9999])
+            .unwrap()
+            .unwrap();
+        let mut payload = cw.commit;
+        payload.extend(cw.welcome.unwrap());
+        let (tid, announce) = server.on_commit_welcome(&payload).unwrap();
+        assert_ne!(tid, 0);
+        client.process_commit(&announce[2..]).unwrap();
+        client.prepare_transition(tid, 1).unwrap();
+        assert!(!client.is_ready());
+        client.require_e2ee().unwrap();
+        assert!(matches!(
+            client.encrypt(MediaType::VIDEO, Codec::H264, &[0x65, 0x88]),
+            Err(crate::dave::DaveError::KeyPending)
+        ));
+        client.execute_transition(tid).unwrap();
+        assert!(client.is_ready());
+        assert!(
+            client
+                .encrypt(MediaType::VIDEO, Codec::H264, &[0x65, 0x88])
+                .is_ok()
+        );
+    }
+
     #[tokio::test]
-    async fn strict_queued_video_is_refused_when_dave_downgrades_or_reinitializes() {
-        for reinitialize in [false, true] {
-            let writes = Arc::new(StdMutex::new(Vec::new()));
-            let writer = TestWriter::Timed(writes.clone(), |_| Duration::ZERO);
-            let (pacer, mut progress) = pacer(writer).await;
-            *lock_dave(&pacer.shared.dave) = ready_dave();
-            let order = pacer.shared.send_order.lock().await;
-            queue(&pacer, 3);
-            {
-                let mut dave = lock_dave(&pacer.shared.dave);
-                if reinitialize {
-                    dave.init(1).unwrap();
-                } else {
-                    dave.set_protocol_version(0);
-                }
-            }
-            drop(order);
-            let outcome = settled(&mut progress, 3).await;
-            assert_eq!((outcome.sent_frames, outcome.dropped_frames), (0, 3));
-            assert!(writes.lock().unwrap().is_empty());
-            assert_eq!(
-                lock_dave(&pacer.shared.dave).e2ee_unavailable(),
-                Some(u16::from(reinitialize))
-            );
-        }
+    async fn strict_queued_video_is_refused_when_dave_downgrades() {
+        let writes = Arc::new(StdMutex::new(Vec::new()));
+        let writer = TestWriter::Timed(writes.clone(), |_| Duration::ZERO);
+        let (pacer, mut progress) = pacer(writer).await;
+        *lock_dave(&pacer.shared.dave) = ready_dave();
+        let order = pacer.shared.send_order.lock().await;
+        queue(&pacer, 3);
+        lock_dave(&pacer.shared.dave).set_protocol_version(0);
+        drop(order);
+        let outcome = settled(&mut progress, 3).await;
+        assert_eq!((outcome.sent_frames, outcome.dropped_frames), (0, 3));
+        assert!(writes.lock().unwrap().is_empty());
+        assert_eq!(lock_dave(&pacer.shared.dave).e2ee_unavailable(), Some(0));
     }
 
     #[test]
-    fn strict_audio_is_refused_when_dave_downgrades_or_reinitializes() {
-        for reinitialize in [false, true] {
-            let mut dave = ready_dave();
-            let audio = [0xf8, 1, 2];
-            assert_ne!(dave.encrypt_opus(&audio).unwrap(), audio);
-            if reinitialize {
-                dave.init(1).unwrap();
-            } else {
-                dave.set_protocol_version(0);
-            }
-            assert!(matches!(
-                dave.encrypt_opus(&audio),
-                Err(crate::dave::DaveError::E2eeUnavailable(_))
-            ));
-            assert!(matches!(
-                dave.encrypt_opus(&[0xf8, 0xff, 0xfe]),
-                Err(crate::dave::DaveError::E2eeUnavailable(_))
-            ));
-        }
+    fn strict_audio_is_refused_when_dave_downgrades() {
+        let mut dave = ready_dave();
+        let audio = [0xf8, 1, 2];
+        assert_ne!(dave.encrypt_opus(&audio).unwrap(), audio);
+        dave.set_protocol_version(0);
+        assert!(matches!(
+            dave.encrypt_opus(&audio),
+            Err(crate::dave::DaveError::E2eeUnavailable(_))
+        ));
+        assert!(matches!(
+            dave.encrypt_opus(&[0xf8, 0xff, 0xfe]),
+            Err(crate::dave::DaveError::E2eeUnavailable(_))
+        ));
+    }
+
+    #[test]
+    fn strict_audio_stays_encrypted_with_the_current_key_across_a_reinit() {
+        let mut dave = ready_dave();
+        let audio = [0xf8, 1, 2];
+        dave.init(1).unwrap();
+        assert_ne!(dave.encrypt_opus(&audio).unwrap(), audio);
+        assert_eq!(dave.e2ee_unavailable(), None);
     }
 
     #[tokio::test]

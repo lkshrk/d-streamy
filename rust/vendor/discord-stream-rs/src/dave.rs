@@ -30,6 +30,10 @@ pub enum DaveError {
     ProcessCommit(String),
     #[error("davey process welcome error: {0}")]
     ProcessWelcome(String),
+    #[error("davey transition error: {0}")]
+    Transition(String),
+    #[error("no DAVE media key until the pending transition executes")]
+    KeyPending,
     #[error("davey encrypt error: {0}")]
     Encrypt(String),
     #[error("davey decrypt error: {0}")]
@@ -80,7 +84,7 @@ impl DaveHandler {
     }
 
     fn check_e2ee(&mut self) -> Result<(), DaveError> {
-        if self.require_e2ee && !self.is_ready() {
+        if self.require_e2ee && !self.group_ready() {
             self.e2ee_unavailable.get_or_insert(self.protocol_version);
         }
         match self.e2ee_unavailable {
@@ -168,24 +172,59 @@ impl DaveHandler {
         }))
     }
 
-    /// Handle binary op 29: MLS_ANNOUNCE_COMMIT_TRANSITION
-    pub fn process_commit(&mut self, data: &[u8]) -> Result<(), DaveError> {
+    /// Handle binary op 29: MLS_ANNOUNCE_COMMIT_TRANSITION.
+    /// Returns whether the commit applies; an ignored commit needs no transition.
+    pub fn process_commit(&mut self, data: &[u8]) -> Result<bool, DaveError> {
+        let Some(s) = &mut self.inner else {
+            return Ok(false);
+        };
+        let applied = s
+            .process_commit(data)
+            .map_err(|e| DaveError::ProcessCommit(e.to_string()))?;
+        debug!("DAVE: MLS commit processed (applied: {applied})");
+        Ok(applied)
+    }
+
+    /// Handle binary op 30: MLS_WELCOME. `recognized_users` must include our own user ID.
+    pub fn process_welcome(
+        &mut self,
+        data: &[u8],
+        recognized_users: &[u64],
+    ) -> Result<bool, DaveError> {
+        let Some(s) = &mut self.inner else {
+            return Ok(false);
+        };
+        s.process_welcome(data, Some(recognized_users))
+            .map_err(|e| DaveError::ProcessWelcome(e.to_string()))?;
+        debug!("DAVE: MLS welcome processed");
+        Ok(true)
+    }
+
+    /// Stage the media key for `transition_id`; transition 0 takes effect at once.
+    pub fn prepare_transition(
+        &mut self,
+        transition_id: u16,
+        protocol_version: u16,
+    ) -> Result<(), DaveError> {
         if let Some(s) = &mut self.inner {
-            s.process_commit(data)
-                .map_err(|e| DaveError::ProcessCommit(e.to_string()))?;
-            debug!("DAVE: MLS commit processed");
+            s.prepare_transition(transition_id, protocol_version)
+                .map_err(|e| DaveError::Transition(e.to_string()))?;
         }
         Ok(())
     }
 
-    /// Handle binary op 30: MLS_WELCOME
-    pub fn process_welcome(&mut self, data: &[u8]) -> Result<(), DaveError> {
+    /// Switch to the media key staged for `transition_id` (op 22).
+    pub fn execute_transition(&mut self, transition_id: u16) -> Result<(), DaveError> {
         if let Some(s) = &mut self.inner {
-            s.process_welcome(data)
-                .map_err(|e| DaveError::ProcessWelcome(e.to_string()))?;
-            debug!("DAVE: MLS welcome processed");
+            s.execute_transition(transition_id)
+                .map_err(|e| DaveError::Transition(e.to_string()))?;
         }
         Ok(())
+    }
+
+    /// The MLS user ID of this session.
+    pub fn user_id(&self) -> u64 {
+        self.user_id
     }
 
     /// Enable/disable passthrough mode (used during E2EE transitions).
@@ -200,6 +239,9 @@ impl DaveHandler {
         self.check_e2ee()?;
         match &mut self.inner {
             Some(s) if self.protocol_version != 0 && s.is_ready() => {
+                if !s.can_encrypt() {
+                    return Err(DaveError::KeyPending);
+                }
                 let out = s
                     .encrypt_opus(packet)
                     .map_err(|e| DaveError::Encrypt(e.to_string()))?;
@@ -219,6 +261,9 @@ impl DaveHandler {
         self.check_e2ee()?;
         match &mut self.inner {
             Some(s) if self.protocol_version != 0 && s.is_ready() => {
+                if !s.can_encrypt() {
+                    return Err(DaveError::KeyPending);
+                }
                 let out = s
                     .encrypt(media_type, codec, packet)
                     .map_err(|e| DaveError::Encrypt(e.to_string()))?;
@@ -244,8 +289,12 @@ impl DaveHandler {
         }
     }
 
-    /// `daveReady`: a non-zero negotiated protocol version and a ready MLS group.
+    /// `daveReady`: a non-zero negotiated protocol version, a ready MLS group and a usable media key.
     pub fn is_ready(&self) -> bool {
+        self.group_ready() && self.inner.as_ref().is_some_and(|s| s.can_encrypt())
+    }
+
+    fn group_ready(&self) -> bool {
         self.protocol_version != 0 && self.inner.as_ref().is_some_and(|s| s.is_ready())
     }
 

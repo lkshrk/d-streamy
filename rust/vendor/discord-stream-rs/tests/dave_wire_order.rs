@@ -171,8 +171,10 @@ fn ready_dave() -> (Arc<StdMutex<DaveHandler>>, DaveServer) {
         .unwrap();
     let mut payload = cw.commit;
     payload.extend(cw.welcome.unwrap());
-    let (_, announce) = server.on_commit_welcome(&payload).unwrap();
+    let (tid, announce) = server.on_commit_welcome(&payload).unwrap();
     client.process_commit(&announce[2..]).unwrap();
+    client.prepare_transition(tid, 1).unwrap();
+    client.execute_transition(tid).unwrap();
     assert!(client.is_ready());
     (Arc::new(StdMutex::new(client)), server)
 }
