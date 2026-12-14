@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use discord_stream_rs::GatewayOpCode;
 use futures_util::{SinkExt, StreamExt};
-use rand::Rng;
+use rand::RngExt;
 use secrecy::ExposeSecret;
 use serde::Deserialize;
 use serde_json::{Value, json};

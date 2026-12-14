@@ -12,9 +12,7 @@ use std::time::{Duration, Instant};
 
 use dstreamy_discord::stream::StreamOptions;
 use dstreamy_media::annexb;
-use dstreamy_mock_discord::{
-    REORDERED_DAVE_DROP, Recorded, RecordedAudioFrame, RecordedVideoFrame, VoiceKind,
-};
+use dstreamy_mock_discord::{Recorded, RecordedAudioFrame, RecordedVideoFrame, VoiceKind};
 use dstreamy_test_producer::sync::{
     self, H264LumaDecoder, LumaFrame, MarkerPair, OpusMonoDecoder, SAMPLE_RATE, TONE_HZ,
 };
@@ -455,47 +453,9 @@ fn markers(
     pairs
 }
 
-/// Leading frames of each track the mock proved lost to receive-side track reordering at a key's start.
-#[derive(Debug, Clone, Copy, Default)]
-struct StartLoss {
-    audio: usize,
-    video: usize,
-}
-
-fn reordered(recorded: &Recorded, track: &str) -> usize {
-    let tag = format!("{REORDERED_DAVE_DROP}{track}");
-    recorded
-        .dropped_frames
-        .iter()
-        .filter(|d| d.starts_with(&tag))
-        .count()
-}
-
-/// Tolerates only drops the mock proved to be reordering, so only `dave_wire_order` guards the sender's nonce order.
-fn start_drops(recorded: &Recorded, what: &str) -> StartLoss {
-    let lost = StartLoss {
-        audio: reordered(recorded, "audio"),
-        video: reordered(recorded, "video"),
-    };
+fn no_drops(recorded: &Recorded, what: &str) {
     let drops = &recorded.dropped_frames;
-    assert_eq!(lost.audio + lost.video, drops.len(), "{what}: {drops:?}");
-    lost
-}
-
-/// Video from its first keyframe on, when reordering cost the first frames and so their IDR.
-fn decodable<'a>(
-    video: &[&'a RecordedVideoFrame],
-    lost: usize,
-    what: &str,
-) -> Vec<&'a RecordedVideoFrame> {
-    if lost == 0 {
-        return video.to_vec();
-    }
-    let start = video
-        .iter()
-        .position(|v| is_keyframe(&v.data))
-        .unwrap_or_else(|| panic!("{what}: no keyframe after {lost} lost video frames"));
-    video[start..].to_vec()
+    assert!(drops.is_empty(), "{what}: {drops:?}");
 }
 
 /// One whole replay at the mock: frame and packet counts, decoding, RTP steps, pacing, A/V alignment and markers.
@@ -503,28 +463,27 @@ fn check_replay(
     video: &[&RecordedVideoFrame],
     audio: &[&RecordedAudioFrame],
     want: &Expected,
-    lost: StartLoss,
     stalls: &[Stall],
     what: &str,
 ) -> Result<Vec<MarkerPair>, Stalled> {
     assert_eq!(
         video.len(),
-        want.video.len() - lost.video,
+        want.video.len(),
         "{what}: video frames at the mock"
     );
     assert_eq!(
         slices(&video[0].data),
-        want.video[lost.video].key,
-        "{what}: lost video other than the first frames"
+        want.video[0].key,
+        "{what}: first video frame"
     );
     assert_eq!(
         audio.len(),
-        want.audio.len() - lost.audio,
+        want.audio.len(),
         "{what}: audio packets at the mock"
     );
     assert_eq!(
-        audio[0].data, want.audio[lost.audio].key,
-        "{what}: lost audio other than the first packets"
+        audio[0].data, want.audio[0].key,
+        "{what}: first audio packet"
     );
     let video_ts: Vec<u32> = video.iter().map(|v| v.rtp_timestamp).collect();
     let audio_ts: Vec<u32> = audio.iter().map(|a| a.rtp_timestamp).collect();
@@ -534,8 +493,6 @@ fn check_replay(
         (VIDEO_HZ / want.fps) as u32,
     );
     consecutive(&format!("{what} audio"), &audio_ts, 960);
-    let kept = decodable(video, lost.video, what);
-    let video = &kept[..];
     assert_eq!(
         luma_frames(video).len(),
         video.len(),
@@ -608,9 +565,7 @@ fn replay_through_serve(name: &str, dir: &Path, trace: &Trace, plis: bool) -> Re
             sent_plis += 1;
         }
         let r = h.mock.recorded();
-        if stream_video(&r).len() + reordered(&r, "video") >= frames
-            && producer_audio(&r).len() + reordered(&r, "audio") >= packets
-        {
+        if stream_video(&r).len() >= frames && producer_audio(&r).len() >= packets {
             break r;
         }
         if Instant::now() >= deadline {
@@ -655,7 +610,7 @@ fn replay_through_serve(name: &str, dir: &Path, trace: &Trace, plis: bool) -> Re
     let (status, stderr) = p.finish();
     assert!(status.success(), "{name}: {stderr}");
     let lines = lines.lock().unwrap().clone();
-    let lost = start_drops(&recorded, name);
+    no_drops(&recorded, name);
     if plis {
         let requests = lines
             .iter()
@@ -672,7 +627,6 @@ fn replay_through_serve(name: &str, dir: &Path, trace: &Trace, plis: bool) -> Re
         &stream_video(&recorded),
         &producer_audio(&recorded),
         &want,
-        lost,
         &canary.stalls(),
         name,
     )
@@ -1299,7 +1253,6 @@ fn check_restart_prefix(
     v1: &[&RecordedVideoFrame],
     a1: &[&RecordedAudioFrame],
     want: &Expected,
-    lost_first: StartLoss,
     status: &Value,
     stalls: &[Stall],
     window: (Instant, Instant),
@@ -1313,10 +1266,7 @@ fn check_restart_prefix(
         strict(),
     );
     let drops = serve_drops(status, stalls, window.0);
-    assert_eq!(
-        a1[0].data, want.audio[lost_first.audio].key,
-        "audio lost before the kill"
-    );
+    assert_eq!(a1[0].data, want.audio[0].key, "audio lost before the kill");
     let fps = want.fps;
     let step = (VIDEO_HZ / fps) as u32;
     // Serve dropping video to a keyframe leaves an RTP jump inside the run.
@@ -1420,7 +1370,7 @@ fn replay_killed_and_restarted(grace: Duration, gap: Duration) {
         let (_, a2) = split(&producer_audio(r), |a| a.received_at, reattached);
         (v2.len() >= frames && a2.len() >= packets).then(|| r.clone())
     });
-    let lost_first = start_drops(&recorded, "a restarted replay");
+    no_drops(&recorded, "a restarted replay");
     assert_eq!(c.status()["session"]["state"], "streaming");
     monotonic(&recorded);
 
@@ -1447,24 +1397,9 @@ fn replay_killed_and_restarted(grace: Duration, gap: Duration) {
         "first video after the gap is not an IDR; {drops:?}; stalls {:?}",
         canary.stalls()
     );
-    check_restart_prefix(
-        &decodable(&v1, lost_first.video, "before the kill"),
-        &a1,
-        &want,
-        lost_first,
-        &status,
-        &stalls,
-        (origin, completed),
-    );
-    check_replay(
-        &v2,
-        &a2,
-        &want,
-        StartLoss::default(),
-        &canary.stalls(),
-        "after the restart",
-    )
-    .unwrap_or_else(|Stalled(e)| panic!("{e}"));
+    check_restart_prefix(&v1, &a1, &want, &status, &stalls, (origin, completed));
+    check_replay(&v2, &a2, &want, &canary.stalls(), "after the restart")
+        .unwrap_or_else(|Stalled(e)| panic!("{e}"));
 
     let last_before = rtp_us(v1.last().unwrap().rtp_timestamp, VIDEO_HZ);
     let resumed = rtp_us(v2[0].rtp_timestamp, VIDEO_HZ) - last_before;
@@ -1815,7 +1750,6 @@ fn early_restart_loss_followed_by_an_idr_cannot_skip_alignment_without_a_stall()
         &[&first, &idr],
         &[&audio],
         &want,
-        StartLoss::default(),
         &serve_status(40, 1, 1),
         &[],
         (origin, origin + Duration::from_secs(3)),

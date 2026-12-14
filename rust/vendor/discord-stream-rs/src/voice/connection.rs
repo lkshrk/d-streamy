@@ -48,7 +48,7 @@ type WsSink = SplitSink<Ws, Message>;
 static TLS_CONFIG: LazyLock<Arc<rustls::ClientConfig>> = LazyLock::new(|| {
     let mut roots = rustls::RootCertStore::empty();
     roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let config = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .expect("ring supports the default TLS versions")
@@ -973,7 +973,13 @@ impl VoiceConnection {
 
     /// `initDave()`: (re)initialise for the current protocol version and send a key package.
     fn init_dave(&self, protocol_version: u16, tx: &mpsc::UnboundedSender<Message>) {
-        match self.dave().init(protocol_version) {
+        let mut dave = self.dave();
+        let init = dave.init(protocol_version);
+        if self.dave_downgraded && protocol_version != 0 {
+            dave.set_passthrough_mode(true, Some(10));
+        }
+        drop(dave);
+        match init {
             Ok(Some(kp)) => self.send_binary(tx, VoiceOpCodeBinary::MlsKeyPackage, &kp),
             Ok(None) => {}
             Err(e) => error!("DAVE init failed: {}", e),
@@ -1102,6 +1108,7 @@ impl VoiceConnection {
                 if let Ok(d) = serde_json::from_value::<DavePrepareTransition>(msg.d) {
                     debug!("DAVE prepare transition {:?}", d);
                     self.remember_transition(d.transition_id, d.protocol_version);
+                    self.prepare_dave_transition(d.transition_id, d.protocol_version);
                     if d.transition_id == 0 {
                         self.execute_pending_transition(0);
                     } else {
@@ -1119,6 +1126,9 @@ impl VoiceConnection {
             Some(VoiceOpCode::DaveExecuteTransition) => {
                 if let Ok(d) = serde_json::from_value::<DaveExecuteTransition>(msg.d) {
                     self.execute_pending_transition(d.transition_id);
+                    if d.transition_id != 0 {
+                        self.execute_dave_transition(d.transition_id);
+                    }
                 }
             }
             Some(VoiceOpCode::DavePrepareEpoch) => {
@@ -1187,14 +1197,25 @@ impl VoiceConnection {
                 let transition_id = u16::from_be_bytes([frame.payload[0], frame.payload[1]]) as u64;
                 let body = &frame.payload[2..];
                 let result = if op == VoiceOpCodeBinary::MlsWelcome {
-                    self.dave().process_welcome(body)
+                    let mut recognized: Vec<u64> = self
+                        .connected_users
+                        .iter()
+                        .filter_map(|s| s.parse().ok())
+                        .collect();
+                    let own = self.dave().user_id();
+                    recognized.push(own);
+                    self.dave().process_welcome(body, &recognized)
                 } else {
                     self.dave().process_commit(body)
                 };
                 match result {
-                    Ok(()) => {
+                    Ok(false) => {
+                        debug!("DAVE {:?} ignored (transition {})", op, transition_id);
+                    }
+                    Ok(true) => {
+                        let version = self.dave().protocol_version();
+                        self.prepare_dave_transition(transition_id, version);
                         if transition_id > 0 {
-                            let version = self.dave().protocol_version();
                             self.remember_transition(transition_id, version);
                             self.send_opcode(
                                 tx,
@@ -1248,6 +1269,26 @@ impl VoiceConnection {
             debug!("DAVE: Executed pending transition {}", transition_id);
         } else {
             warn!("DAVE: Unrecognized transition ID {}", transition_id);
+        }
+    }
+
+    fn prepare_dave_transition(&self, transition_id: u64, protocol_version: u16) {
+        let Ok(id) = u16::try_from(transition_id) else {
+            warn!("DAVE: transition ID {} is out of range", transition_id);
+            return;
+        };
+        if let Err(e) = self.dave().prepare_transition(id, protocol_version) {
+            warn!("DAVE: preparing transition {} failed: {}", transition_id, e);
+        }
+    }
+
+    fn execute_dave_transition(&self, transition_id: u64) {
+        let Ok(id) = u16::try_from(transition_id) else {
+            warn!("DAVE: transition ID {} is out of range", transition_id);
+            return;
+        };
+        if let Err(e) = self.dave().execute_transition(id) {
+            warn!("DAVE: executing transition {} failed: {}", transition_id, e);
         }
     }
 
@@ -1573,7 +1614,7 @@ mod tests {
     }
 
     #[test]
-    fn tls_config_builds_with_ring() {
+    fn tls_config_builds_with_aws_lc_rs() {
         assert!(!TLS_CONFIG.crypto_provider().cipher_suites.is_empty());
     }
 }

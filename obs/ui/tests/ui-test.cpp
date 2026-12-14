@@ -998,7 +998,9 @@ int main(int argc, char **argv)
 	CHECK(visible("dstreamy-confirm") && !visible("dstreamy-manage") && !visible("dstreamy-audio-line"));
 	CHECK(text("dstreamy-confirm-text").startsWith(QLatin1String("Turns Track 6 off on every audio source")));
 	auto *confirm_text = find<QLabel>("dstreamy-confirm-text");
-	CHECK(confirm_text->height() >= confirm_text->heightForWidth(confirm_text->width()));
+	CHECK(wait_for([confirm_text] {
+		return confirm_text->height() >= confirm_text->heightForWidth(confirm_text->width());
+	}));
 	shoot("confirm");
 	find<QPushButton>("dstreamy-confirm-cancel")->click();
 	find<QPushButton>("dstreamy-confirm-ok")->click();

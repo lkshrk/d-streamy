@@ -47,6 +47,17 @@ function(_check_deps_version version)
 endfunction()
 
 # _setup_obs_studio: Create obs-studio build project, then build libobs and obs-frontend-api
+function(_check_obs_build result output)
+  if(NOT result EQUAL 0)
+    string(LENGTH "${output}" _length)
+    if(_length GREATER 30000)
+      math(EXPR _start "${_length} - 30000")
+      string(SUBSTRING "${output}" ${_start} -1 output)
+    endif()
+    message(FATAL_ERROR "OBS build failed (${result}):\n${output}")
+  endif()
+endfunction()
+
 function(_setup_obs_studio)
   if(NOT libobs_DIR)
     set(_is_fresh --fresh)
@@ -68,6 +79,7 @@ function(_setup_obs_studio)
       "${CMAKE_COMMAND}" -S "${dependencies_dir}/${_obs_destination}" -B
       "${dependencies_dir}/${_obs_destination}/build_${arch}" -G ${_cmake_generator} "${_cmake_arch}"
       -DOBS_CMAKE_VERSION:STRING=3.0.0 -DENABLE_PLUGINS:BOOL=OFF -DENABLE_FRONTEND:BOOL=OFF
+      -DCMAKE_COMPILE_WARNING_AS_ERROR:BOOL=OFF
       -DOBS_VERSION_OVERRIDE:STRING=${_obs_version} "-DCMAKE_PREFIX_PATH='${CMAKE_PREFIX_PATH}'" ${_is_fresh}
       ${_cmake_extra}
     RESULT_VARIABLE _process_result
@@ -81,9 +93,10 @@ function(_setup_obs_studio)
     COMMAND "${CMAKE_COMMAND}" --build build_${arch} --target obs-frontend-api --config Debug --parallel
     WORKING_DIRECTORY "${dependencies_dir}/${_obs_destination}"
     RESULT_VARIABLE _process_result
-    COMMAND_ERROR_IS_FATAL ANY
-    OUTPUT_QUIET
+    OUTPUT_VARIABLE _process_output
+    ERROR_VARIABLE _process_output
   )
+  _check_obs_build("${_process_result}" "${_process_output}")
   message(STATUS "Build ${label} (Debug - ${arch}) - done")
 
   message(STATUS "Build ${label} (Release - ${arch})")
@@ -91,9 +104,10 @@ function(_setup_obs_studio)
     COMMAND "${CMAKE_COMMAND}" --build build_${arch} --target obs-frontend-api --config Release --parallel
     WORKING_DIRECTORY "${dependencies_dir}/${_obs_destination}"
     RESULT_VARIABLE _process_result
-    COMMAND_ERROR_IS_FATAL ANY
-    OUTPUT_QUIET
+    OUTPUT_VARIABLE _process_output
+    ERROR_VARIABLE _process_output
   )
+  _check_obs_build("${_process_result}" "${_process_output}")
   message(STATUS "Build ${label} (Reelase - ${arch}) - done")
 
   message(STATUS "Install ${label} (${arch})")

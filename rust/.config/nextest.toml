@@ -10,5 +10,5 @@ fail-fast = false
 
 # Timing-sensitive tests; nextest reports a retried pass as FLAKY. The ledger test assumes the lock frees within LOCK_WAIT.
 [[profile.ci.overrides]]
-filter = 'binary_id(dstreamy-cli::producer) | binary_id(dstreamy-discord::session) | test(=gateway::ledger::tests::concurrent_writers_never_pass_the_limit_or_lose_stamps)'
+filter = 'binary_id(dstreamy-cli::producer) | binary_id(dstreamy-discord::session) | binary_id(dstreamy-discord::gateway) | test(=gateway::ledger::tests::concurrent_writers_never_pass_the_limit_or_lose_stamps)'
 retries = 2

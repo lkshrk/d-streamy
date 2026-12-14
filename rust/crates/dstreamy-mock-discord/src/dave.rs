@@ -206,19 +206,29 @@ impl DaveServer {
         if self.participant.is_none() {
             return Err(DaveServerError::NoParticipant);
         }
+        self.next_transition = self.next_transition.wrapping_add(1).max(1);
+        let transition_id = self.next_transition;
         for member in [&mut self.participant, &mut self.guest]
             .into_iter()
             .flatten()
         {
-            if member.is_ready() {
-                member.process_commit(commit).map_err(davey)?;
+            let applied = if member.is_ready() {
+                member.process_commit(commit).map_err(davey)?
             } else if let Some(welcome) = welcome {
-                member.process_welcome(welcome).map_err(davey)?;
+                member.process_welcome(welcome, None).map_err(davey)?;
+                true
+            } else {
+                false
+            };
+            if applied {
+                let version = member.protocol_version().get();
+                member
+                    .prepare_transition(transition_id, version)
+                    .map_err(davey)?;
+                member.execute_transition(transition_id).map_err(davey)?;
             }
         }
         self.key_generation += 1;
-        self.next_transition = self.next_transition.wrapping_add(1).max(1);
-        let transition_id = self.next_transition;
         let mut out = transition_id.to_be_bytes().to_vec();
         out.extend_from_slice(commit);
         Ok((transition_id, out))
@@ -339,6 +349,8 @@ mod tests {
         let (tid, announce) = server.on_commit_welcome(&payload).unwrap();
         assert_eq!(tid, 1);
         client.process_commit(&announce[2..]).unwrap();
+        client.prepare_transition(tid, 1).unwrap();
+        client.execute_transition(tid).unwrap();
         assert!(client.is_ready());
         assert!(server.is_active());
         assert_eq!(
@@ -374,6 +386,8 @@ mod tests {
         let (tid, announce) = server.on_commit_welcome(&joined).unwrap();
         assert_eq!(tid, 2);
         client.process_commit(&announce[2..]).unwrap();
+        client.prepare_transition(tid, 1).unwrap();
+        client.execute_transition(tid).unwrap();
         assert!(server.has_guest());
         assert!(client.epoch().unwrap() > epoch_before);
         let enc = client
@@ -386,6 +400,8 @@ mod tests {
         let (tid, announce) = server.on_commit_welcome(&left).unwrap();
         assert_eq!(tid, 3);
         client.process_commit(&announce[2..]).unwrap();
+        client.prepare_transition(tid, 1).unwrap();
+        client.execute_transition(tid).unwrap();
         assert!(!server.has_guest());
         let enc = client
             .encrypt(MediaType::VIDEO, Codec::H264, &frame)

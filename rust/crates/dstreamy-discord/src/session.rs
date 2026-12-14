@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use dstreamy_core::{MetricsSampler, PipelineStats, StreamHealth, StreamMetrics};
 use dstreamy_media::{CaptureConfig, CaptureSource, MediaError};
-use rand::Rng;
+use rand::RngExt;
 use serde::Serialize;
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;

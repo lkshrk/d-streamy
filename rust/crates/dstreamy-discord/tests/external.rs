@@ -14,8 +14,7 @@ use dstreamy_media::{
     IdleMode, OPUS_SILENCE_FRAME, ProducerInfo, TestPatternSource, VideoCodec,
 };
 use dstreamy_mock_discord::{
-    MOCK_GUILD_ID, MOCK_VOICE_CHANNEL_ID, MockDiscord, REORDERED_DAVE_DROP, Recorded,
-    RecordedAudioFrame, VoiceKind,
+    MOCK_GUILD_ID, MOCK_VOICE_CHANNEL_ID, MockDiscord, Recorded, RecordedAudioFrame, VoiceKind,
 };
 use openh264::decoder::Decoder;
 use tokio::sync::{broadcast, oneshot, watch};
@@ -263,18 +262,9 @@ async fn a_producer_swap_keeps_streaming_with_continuous_decodable_media() {
         &recorded.dropped_frames[before.dropped_frames.len()..]
     );
     let drops = &before.dropped_frames;
-    // A receiver that demuxes tracks can lose either track's first frames to the other track decrypted ahead of them.
-    assert!(
-        drops.iter().all(|d| d.starts_with(REORDERED_DAVE_DROP)),
-        "drops before the reattach: {drops:?}"
-    );
-    let lost_video = format!("{REORDERED_DAVE_DROP}video");
-    let start = video.iter().position(|v| is_keyframe(&v.data)).unwrap();
-    assert!(
-        start == 0 || drops.iter().any(|d| d.starts_with(&lost_video)),
-        "video before the first keyframe without a lost one; drops: {drops:?}"
-    );
-    assert!(split > start);
+    assert!(drops.is_empty(), "drops before the reattach: {drops:?}");
+    assert!(is_keyframe(&video[0].data), "first video is not a keyframe");
+    assert!(split > 0);
     assert!(
         is_keyframe(&video[split].data),
         "first video after the gap is not a keyframe"
@@ -289,7 +279,7 @@ async fn a_producer_swap_keeps_streaming_with_continuous_decodable_media() {
     );
 
     let mut decoder = Decoder::new().unwrap();
-    for (i, au) in video.iter().enumerate().skip(start) {
+    for (i, au) in video.iter().enumerate() {
         decoder
             .decode(&au.data)
             .unwrap_or_else(|e| panic!("video {i} failed to decode: {e}"));

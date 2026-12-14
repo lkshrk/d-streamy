@@ -18,11 +18,11 @@ yanked = "deny"
 # Transitive unmaintained crates are upstream's to replace; direct ones still fail.
 unmaintained = "workspace"
 ignore = [
-  { id = "RUSTSEC-2023-0071", reason = "rsa has no fixed release; QR login decrypts blinded, at most 3 ciphertexts per ephemeral key, residual risk accepted in ADR 0011" },
   { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 in DAVE's P256 signing via elliptic-curve 0.13; fix needs the 0.14 line upstream, residual risk accepted in ADR 0011" },
   { id = "RUSTSEC-2026-0212", reason = "libcrux-secrets aarch64 Select/Swap is not on the P256 DAVE path; reachability exception in ADR 0011" },
   { id = "RUSTSEC-2026-0207", reason = "libcrux-sha3 incremental squeeze is not used by the P256 DAVE suite; reachability exception in ADR 0011" },
   { id = "RUSTSEC-2026-0208", reason = "libcrux-sha3 AVX2x4 SHAKE is not used by the P256 DAVE suite; reachability exception in ADR 0011" },
+  { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.x AVX-512 backend is nightly-only behind a cfg we never set; build-configuration exception in ADR 0011" },
 ]
 
 [licenses]

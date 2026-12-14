@@ -167,7 +167,7 @@ These limits sit behind the producer-side queues of [ADR 0009](../adr/0009-bound
 - The transport follows DAVE prepare and execute transitions. A transition to version 0 is a downgrade; a later transition back is an upgrade (`execute_pending_transition`).
 - The session sends `SessionEvent::E2ee` when a stream connection comes up and on every health tick where the state changed. It logs a warning for any state other than `Encrypted`.
 - With `require_e2ee`, `DaveHandler::encrypt` refuses to send while DAVE is not ready and records the protocol version. The next health tick sees `e2ee_unavailable()` and stops the session with `StopReason::E2eeUnavailable` before any unencrypted media leaves.
-- DAVE runs through `davey` 0.1.5 from crates.io, which is not vendored; its crypto advisories are recorded in [ADR 0011](../adr/0011-crypto-advisory-exceptions.md).
+- DAVE runs through `davey` 0.2.1 from crates.io, which is not vendored; its crypto advisories are recorded in [ADR 0011](../adr/0011-crypto-advisory-exceptions.md).
 
 ### Reconnects and recovery
 

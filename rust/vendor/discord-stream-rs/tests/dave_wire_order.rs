@@ -133,6 +133,8 @@ async fn tapped_discord_peer() -> (
     }));
     let mut settings = loopback_settings(true);
     settings.set_udp_network(UDPNetwork::Muxed(mux));
+    // dtls builds rustls verifiers from the process default provider.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let api = APIBuilder::new()
         .with_media_engine(m)
         .with_setting_engine(settings)
@@ -169,8 +171,10 @@ fn ready_dave() -> (Arc<StdMutex<DaveHandler>>, DaveServer) {
         .unwrap();
     let mut payload = cw.commit;
     payload.extend(cw.welcome.unwrap());
-    let (_, announce) = server.on_commit_welcome(&payload).unwrap();
+    let (tid, announce) = server.on_commit_welcome(&payload).unwrap();
     client.process_commit(&announce[2..]).unwrap();
+    client.prepare_transition(tid, 1).unwrap();
+    client.execute_transition(tid).unwrap();
     assert!(client.is_ready());
     (Arc::new(StdMutex::new(client)), server)
 }
