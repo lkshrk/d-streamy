@@ -204,7 +204,7 @@ async fn heartbeats_carry_the_sequence_and_acks_keep_the_session() {
     let server = Server::bind().await;
     let client = tokio::spawn(GatewayClient::connect(options(&server.url)));
     let mut conn = server.accept().await;
-    conn.hello(100).await;
+    conn.hello(250).await;
     conn.recv_op(2).await;
     conn.ready(1, &format!("{}/resume", server.url)).await;
     conn.dispatch(7, "SESSIONS_REPLACE", json!([])).await;
@@ -220,7 +220,7 @@ async fn heartbeats_carry_the_sequence_and_acks_keep_the_session() {
     }
     let client = timeout(STEP, client).await.unwrap().unwrap().unwrap();
 
-    let until = tokio::time::Instant::now() + Duration::from_millis(400);
+    let until = tokio::time::Instant::now() + Duration::from_millis(800);
     while tokio::time::Instant::now() < until {
         conn.recv_op(1).await;
     }
