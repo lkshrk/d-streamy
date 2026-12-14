@@ -103,7 +103,7 @@ DSTREAMY_TRACE_REPLAY_STRICT=1 cargo test --workspace --locked --test trace_repl
 cargo test --workspace --locked --doc
 ```
 
-`trace_replay` must run under `cargo test`, not nextest, because it relies on in-process guards (`CONTRIBUTING.md`). `DSTREAMY_TRACE_REPLAY_STRICT=1` fails on the first inconclusive replay instead of retrying it (`rust/crates/dstreamy-cli/tests/trace_replay.rs`).
+`trace_replay` must run under `cargo test`, not nextest, because it relies on in-process guards (`CONTRIBUTING.md`). `DSTREAMY_TRACE_REPLAY_STRICT=1` fails on the first inconclusive replay instead of retrying it (`rust/crates/dstreamy-cli/tests/trace_replay.rs`). CI sets it on Linux only; the macOS job retries inconclusive replays.
 
 Browser login:
 

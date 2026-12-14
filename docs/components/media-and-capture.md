@@ -286,7 +286,7 @@ Unit tests sit next to the code in each crate. Integration tests:
 - `rust/crates/dstreamy-media/src/external/tests.rs` with `proptest-regressions/external/tests.txt`: timeline, gating, grace, stall, idle and queue policy.
 - `rust/crates/dstreamy-media/tests/ingest_recovery.rs`: a rejected packet does not poison the pts history; the 10 s jump boundary.
 - `rust/crates/dstreamy-media/tests/obs_traces.rs`: parses `obs/tests/traces` and checks them against the OBS rows of [specs.md](../specs.md#obs): Annex B with SPS/PPS on every IDR, IDR spacing, pts = dts with `bf=0`, 20 ms Opus with priming, and that every Opus trace without B-frames passes `Ingest`.
-- `rust/crates/dstreamy-cli/tests/trace_replay.rs`: `serve`, mock Discord and `mock-producer --replay` stream the same traces end to end. CI runs it outside nextest with `DSTREAMY_TRACE_REPLAY_STRICT=1`.
+- `rust/crates/dstreamy-cli/tests/trace_replay.rs`: `serve`, mock Discord and `mock-producer --replay` stream the same traces end to end. CI runs it outside nextest, with `DSTREAMY_TRACE_REPLAY_STRICT=1` on Linux; macOS runners stall too often for a strict run, so there it retries inconclusive replays.
 - `rust/crates/dstreamy-capture-linux/tests/portal.rs`: ignored by default; needs a desktop session and a pick in the dialog. Checks decodable video, audio and a restore token.
 - `rust/crates/dstreamy-capture-macos/tests/videotoolbox.rs`: H.264 and H.265 keyframes with parameter sets, forced keyframes, sink delivery, size checks.
 - `rust/crates/dstreamy-capture-macos/tests/screencapture.rs`: ignored by default; needs Screen Recording permission.
