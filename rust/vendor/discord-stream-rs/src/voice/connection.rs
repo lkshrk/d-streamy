@@ -48,7 +48,7 @@ type WsSink = SplitSink<Ws, Message>;
 static TLS_CONFIG: LazyLock<Arc<rustls::ClientConfig>> = LazyLock::new(|| {
     let mut roots = rustls::RootCertStore::empty();
     roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let config = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .expect("ring supports the default TLS versions")
@@ -1573,7 +1573,7 @@ mod tests {
     }
 
     #[test]
-    fn tls_config_builds_with_ring() {
+    fn tls_config_builds_with_aws_lc_rs() {
         assert!(!TLS_CONFIG.crypto_provider().cipher_suites.is_empty());
     }
 }

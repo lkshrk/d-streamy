@@ -635,6 +635,8 @@ impl WebRtcWrapper {
         registry.add(Box::new(Responder::builder()));
         registry = configure_rtcp_reports(registry);
 
+        // dtls builds rustls verifiers from the process default provider.
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let api = APIBuilder::new()
             .with_media_engine(media_engine)
             .with_interceptor_registry(registry)

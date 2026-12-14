@@ -86,6 +86,8 @@ pub async fn answerer_peer(
             kind,
         )?;
     }
+    // dtls builds rustls verifiers from the process default provider.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let api = APIBuilder::new()
         .with_media_engine(m)
         .with_setting_engine(loopback_settings(true))

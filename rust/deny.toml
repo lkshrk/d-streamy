@@ -23,6 +23,7 @@ ignore = [
   { id = "RUSTSEC-2026-0212", reason = "libcrux-secrets aarch64 Select/Swap is not on the P256 DAVE path; reachability exception in ADR 0011" },
   { id = "RUSTSEC-2026-0207", reason = "libcrux-sha3 incremental squeeze is not used by the P256 DAVE suite; reachability exception in ADR 0011" },
   { id = "RUSTSEC-2026-0208", reason = "libcrux-sha3 AVX2x4 SHAKE is not used by the P256 DAVE suite; reachability exception in ADR 0011" },
+  { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.x AVX-512 backend is nightly-only behind a cfg we never set; build-configuration exception in ADR 0011" },
 ]
 
 [licenses]

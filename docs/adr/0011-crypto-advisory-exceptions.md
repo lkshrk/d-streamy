@@ -17,6 +17,7 @@ DAVE end-to-end encryption runs through `davey` 0.1.5 from crates.io (not vendor
 | RUSTSEC-2026-0212, `libcrux-secrets` 0.0.5 | Only through the `libcrux-traits` digest adapter. The affected aarch64 `Select`/`Swap` code is not called on the P256 path. | Exception based on reachability: the affected code is not used. | A `davey`/`hpke-rs` release built on `libcrux` ≥ 0.0.6, or any change that puts the affected code on the DAVE path (that would make this exception invalid) |
 | RUSTSEC-2026-0207, `libcrux-sha3` 0.0.8 | The affected repeated incremental squeeze API is not used. HPKE calls SHAKE only for X-Wing and ML-KEM, not for the P256 suite, and those calls are one-shot. | Exception based on reachability. | `libcrux-sha3` ≥ 0.0.10 arrives with a compatible `hpke-rs`/`davey` release |
 | RUSTSEC-2026-0208, `libcrux-sha3` 0.0.8 | The affected AVX2x4 SHAKE path is not used. The calls use the portable code with output sizes that are safe. | Exception based on reachability. | Same as above |
+| RUSTSEC-2026-0620, `curve25519-dalek` 4.1.3 (AVX-512 scalar multiplication) | Ed25519 and X25519 through `openmls_basic_credential`/`openmls_rust_crypto` (DAVE) and `x25519-dalek` (`dtls` in `webrtc`). On 4.x the AVX-512 backend exists only on nightly with `--cfg curve25519_dalek_backend="unstable_avx512"`; every build here is stable without that cfg. | Exception based on build configuration: the affected backend is never compiled. | Every user is on `curve25519-dalek` 5.x, where the default build is unaffected |
 
 ## Consequences
 

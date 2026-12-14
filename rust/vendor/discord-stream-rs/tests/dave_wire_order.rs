@@ -133,6 +133,8 @@ async fn tapped_discord_peer() -> (
     }));
     let mut settings = loopback_settings(true);
     settings.set_udp_network(UDPNetwork::Muxed(mux));
+    // dtls builds rustls verifiers from the process default provider.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let api = APIBuilder::new()
         .with_media_engine(m)
         .with_setting_engine(settings)
