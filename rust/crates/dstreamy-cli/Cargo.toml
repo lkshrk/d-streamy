@@ -30,16 +30,16 @@ url = "2"
 webrtc = "=0.14.0"
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
-tao = { version = "0.37", optional = true }
-wry = { version = "0.57", optional = true }
+tao = { version = "0.38", optional = true }
+wry = { version = "0.58", optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-muda = { version = "0.21", default-features = false, optional = true }
+muda = { version = "0.22", default-features = false, optional = true }
 dstreamy-capture-macos = { path = "../dstreamy-capture-macos" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-webkit2gtk = { version = "2.0.2", optional = true }
-gtk = { version = "0.18", optional = true }
+webkit2gtk = { version = "3.1", optional = true }
+gtk = { version = "0.19", optional = true }
 dstreamy-capture-linux = { path = "../dstreamy-capture-linux" }
 
 [dev-dependencies]
