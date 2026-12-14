@@ -482,12 +482,12 @@ mod mock_discord {
 
     /// How long an external session with no producer streams before its grace period ends it.
     async fn streams_without_a_producer_for(f: &Fixture, p: StartParams) -> Duration {
+        let started = std::time::Instant::now();
         f.engine.start(p, None).await.unwrap();
         f.wait_state(|s| matches!(s, SessionState::Streaming)).await;
-        let streaming = std::time::Instant::now();
         f.wait_state(|s| matches!(s, SessionState::Stopped { .. }))
             .await;
-        streaming.elapsed()
+        started.elapsed()
     }
 
     /// A gateway that accepts TCP and never answers, like a blackholed network or a stuck proxy.
