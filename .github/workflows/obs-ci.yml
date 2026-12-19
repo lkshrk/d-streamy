@@ -728,6 +728,8 @@ jobs:
           done
 
       - name: D-Streamy status-bar panel test
+        # The windows-11-arm session closes Qt popups as soon as they open; x64 covers the same code.
+        if: matrix.arch == 'x64'
         working-directory: obs
         run: |
           $ErrorActionPreference = 'Stop'

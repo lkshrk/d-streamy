@@ -55,7 +55,8 @@ fn install_dir() -> Option<PathBuf> {
 }
 
 fn plugin_root(dir: &Path) -> PathBuf {
-    if dir.ends_with(Path::new("bin").join("64bit"))
+    if cfg!(windows)
+        && dir.ends_with(Path::new("bin").join("64bit"))
         && let Some(root) = dir.parent().and_then(Path::parent)
     {
         return root.to_path_buf();
@@ -170,7 +171,7 @@ pub extern "C" fn obs_module_unload() {
     });
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod install_dir_tests {
     use super::plugin_root;
     use std::path::Path;
