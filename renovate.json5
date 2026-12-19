@@ -20,5 +20,28 @@
       matchDepNames: ["ubuntu"],
       enabled: false,
     },
+    {
+      // davey pins one openmls generation, so its crates only move together.
+      matchManagers: ["cargo"],
+      matchPackageNames: ["openmls", "openmls_*", "tls_codec"],
+      groupName: "openmls",
+    },
+    {
+      // The vendored webrtc 0.14.0 keeps the dependency versions it was published with.
+      matchManagers: ["cargo"],
+      matchFileNames: ["rust/vendor/webrtc/Cargo.toml"],
+      enabled: false,
+    },
+    {
+      // GStreamer capture and the GTK browser login share one glib.
+      matchManagers: ["cargo"],
+      matchPackageNames: ["glib", "gstreamer", "gstreamer-*", "gtk", "webkit2gtk", "wry", "tao", "muda"],
+      groupName: "glib stack",
+    },
+    {
+      matchManagers: ["cargo"],
+      matchPackageNames: ["objc2", "objc2-*"],
+      groupName: "objc2",
+    },
   ],
 }
