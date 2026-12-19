@@ -610,8 +610,9 @@ jobs:
           if ((git rev-parse HEAD) -ne $env:OBS_COMMIT) { throw "unexpected OBS commit" }
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $major = (& $vswhere -latest -products * -property installationVersion).Split('.')[0]
-          $year = & $vswhere -latest -products * -property catalog_productLineVersion
-          cmake --preset windows-${{ matrix.arch }} -G "Visual Studio $major $year" `
+          $generator = (cmake --help | Select-String -Pattern "Visual Studio $major \d{4}" | Select-Object -First 1).Matches[0].Value
+          if (-not $generator) { throw "CMake has no generator for Visual Studio $major" }
+          cmake --preset windows-${{ matrix.arch }} -G $generator `
             -DCMAKE_COMPILE_WARNING_AS_ERROR=OFF `
             -DENABLE_BROWSER=OFF -DENABLE_SCRIPTING=OFF -DENABLE_VIRTUALCAM=OFF -DENABLE_AJA=OFF
           cmake --build --preset windows-${{ matrix.arch }} --parallel -- /consoleLoggerParameters:Summary /noLogo /verbosity:minimal
