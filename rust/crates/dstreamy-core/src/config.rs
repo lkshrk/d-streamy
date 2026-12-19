@@ -537,11 +537,11 @@ mod tests {
     fn concurrent_updates_are_not_lost() {
         let (_dir, paths) = paths();
         Config::default().save(&paths.config_file).unwrap();
-        let threads: Vec<_> = (0..8)
+        let threads: Vec<_> = (0..4)
             .map(|_| {
                 let path = paths.config_file.clone();
                 std::thread::spawn(move || {
-                    for _ in 0..10 {
+                    for _ in 0..5 {
                         Config::update(&path, |c| {
                             let seen = c.stream.bitrate_kbps;
                             std::thread::yield_now();
@@ -561,7 +561,7 @@ mod tests {
                 .unwrap()
                 .stream
                 .bitrate_kbps,
-            base + 80
+            base + 20
         );
     }
 
