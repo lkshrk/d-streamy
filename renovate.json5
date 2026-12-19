@@ -20,5 +20,11 @@
       matchDepNames: ["ubuntu"],
       enabled: false,
     },
+    {
+      // davey pins one openmls generation, so its crates only move together.
+      matchManagers: ["cargo"],
+      matchPackageNames: ["openmls", "openmls_*"],
+      groupName: "openmls",
+    },
   ],
 }
