@@ -19,9 +19,32 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  changes:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      rust: ${{ steps.paths.outputs.rust }}
+    steps:
+      # Outside pull requests the output stays empty, so every job runs.
+      - id: paths
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            rust:
+              - 'rust/**'
+              - 'obs/tests/**'
+              - '.github/workflows/rust-ci.yml'
+              - '.github/scripts/apt-install.sh'
+              - '.github/actions/apt-archives-save/**'
+
   rust-macos:
+    needs: changes
     runs-on: xcode-27
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     defaults:
       run:
         working-directory: rust
@@ -80,25 +103,19 @@ jobs:
         env:
           DSTREAMY_CROSS_USER_TESTS: "1"
 
-  rust-linux:
-    name: rust-linux-${{ matrix.arch }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            arch: x86_64
-            nextest_sha256: 223ba936714cc861a9cdedad5a8eb664dfdd69d6fbdf6cea6aa8184f523290dc
-          - os: ubuntu-24.04-arm
-            arch: aarch64
-            nextest_sha256: 81469eb963ef883fd590e60189e77d6aba3d91b418591d3391f50fe3e9480d2b
-    runs-on: ${{ matrix.os }}
+  # Two jobs rather than a matrix: a skipped matrix job reports under its unexpanded name, never as a required check.
+  rust-linux-x86_64:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: rust
     env:
-      APT_CACHE: apt-rust-linux-${{ matrix.os }}
-    steps:
+      APT_CACHE: apt-rust-linux-ubuntu-24.04
+      NEXTEST_ARCH: x86_64
+      NEXTEST_SHA256: 223ba936714cc861a9cdedad5a8eb664dfdd69d6fbdf6cea6aa8184f523290dc
+    steps: &rust-linux-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -129,8 +146,8 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Install cargo-nextest
         env:
-          ARCHIVE: cargo-nextest-0.9.148-${{ matrix.arch }}-unknown-linux-gnu.tar.gz
-          SHA256: ${{ matrix.nextest_sha256 }}
+          ARCHIVE: cargo-nextest-0.9.148-${{ env.NEXTEST_ARCH }}-unknown-linux-gnu.tar.gz
+          SHA256: ${{ env.NEXTEST_SHA256 }}
         run: |
           set -euo pipefail
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/$ARCHIVE" \
@@ -224,7 +241,22 @@ jobs:
         env:
           DSTREAMY_CROSS_USER_TESTS: "1"
 
+  rust-linux-aarch64:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
+    runs-on: ubuntu-24.04-arm
+    defaults:
+      run:
+        working-directory: rust
+    env:
+      APT_CACHE: apt-rust-linux-ubuntu-24.04-arm
+      NEXTEST_ARCH: aarch64
+      NEXTEST_SHA256: 81469eb963ef883fd590e60189e77d6aba3d91b418591d3391f50fe3e9480d2b
+    steps: *rust-linux-steps
+
   rust-windows:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
     runs-on: windows-2025
     timeout-minutes: 45
     defaults:
@@ -247,6 +279,8 @@ jobs:
       - run: cargo test --workspace --locked --no-fail-fast
 
   browser-login-linux:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     defaults:
@@ -305,6 +339,8 @@ jobs:
         run: ldd target/debug/dstreamy | grep -F libwebkit2gtk-4.1
 
   service-linux:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     defaults:
@@ -367,6 +403,8 @@ jobs:
         run: journalctl --user -u dstreamy.service --no-pager -n 200 || true
 
   cargo-deny:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     env:

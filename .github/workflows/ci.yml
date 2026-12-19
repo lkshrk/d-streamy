@@ -21,9 +21,33 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  changes:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      app: ${{ steps.paths.outputs.app }}
+    steps:
+      # Outside pull requests the output stays empty, so every job runs.
+      - id: paths
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            app:
+              - 'App/**'
+              - 'AppTests/**'
+              - 'Package.swift'
+              - 'Package.resolved'
+              - 'rust/**'
+              - '.github/workflows/ci.yml'
+
   build-test:
+    needs: changes
     runs-on: xcode-27
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: ${{ !cancelled() && needs.changes.outputs.app != 'false' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
