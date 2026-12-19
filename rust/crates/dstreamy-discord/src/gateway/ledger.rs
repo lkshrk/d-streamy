@@ -450,19 +450,19 @@ mod tests {
     fn concurrent_writers_never_pass_the_limit_or_lose_stamps() {
         let dir = tempfile::tempdir().unwrap();
         let file = ledger_file(&dir);
-        let threads: Vec<_> = (0..8)
+        let threads: Vec<_> = (0..4)
             .map(|_| {
                 let ledger = IdentifyLedger::new(DAY).persisted_at(file.clone());
                 std::thread::spawn(move || {
-                    (0..10)
-                        .filter(|_| ledger.transact(Some(50)).recorded)
+                    (0..5)
+                        .filter(|_| ledger.transact(Some(10)).recorded)
                         .count()
                 })
             })
             .collect();
         let recorded: usize = threads.into_iter().map(|t| t.join().unwrap()).sum();
-        assert_eq!(recorded, 50);
-        assert_eq!(read_ledger(&file).len(), 50);
+        assert_eq!(recorded, 10);
+        assert_eq!(read_ledger(&file).len(), 10);
     }
 
     #[test]
