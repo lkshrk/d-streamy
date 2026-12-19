@@ -362,7 +362,7 @@ impl Runner {
                         let code = frame.map(|f| u16::from(f.code));
                         Step::End(self.lost(code))
                     }
-                    Some(Ok(Message::Text(text))) => Step::Packet(text.into_bytes()),
+                    Some(Ok(Message::Text(text))) => Step::Packet(text.as_bytes().to_vec()),
                     Some(Ok(Message::Binary(bytes))) => match inflate.as_mut() {
                         Some(z) => match z.push(&bytes) {
                             Ok(Some(raw)) => Step::Packet(raw),
@@ -373,7 +373,7 @@ impl Runner {
                                 Step::End(self.lost(None))
                             }
                         },
-                        None => Step::Packet(bytes),
+                        None => Step::Packet(bytes.to_vec()),
                     },
                     Some(Ok(_)) => Step::Idle,
                 },
@@ -744,7 +744,12 @@ enum Step {
 async fn send(sink: &mut Sink, rate: &mut RateLimit, payload: &Value) -> Result<(), String> {
     rate.roll();
     rate.sent += 1;
-    match timeout(WRITE_TIMEOUT, sink.send(Message::Text(payload.to_string()))).await {
+    match timeout(
+        WRITE_TIMEOUT,
+        sink.send(Message::Text(payload.to_string().into())),
+    )
+    .await
+    {
         Ok(result) => result.map_err(|e| e.to_string()),
         Err(_) => Err("write timed out".into()),
     }

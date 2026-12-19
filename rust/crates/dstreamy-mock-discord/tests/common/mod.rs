@@ -88,7 +88,9 @@ impl GatewayDriver {
 
     pub async fn send(&mut self, op: u8, d: Value) {
         self.ws
-            .send(Message::Text(json!({ "op": op, "d": d }).to_string()))
+            .send(Message::Text(
+                json!({ "op": op, "d": d }).to_string().into(),
+            ))
             .await
             .unwrap();
     }

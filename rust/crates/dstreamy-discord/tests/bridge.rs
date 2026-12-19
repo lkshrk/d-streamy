@@ -124,7 +124,9 @@ async fn voice_identify(listener: &TcpListener) -> Value {
     let (tcp, _) = timeout(STEP, listener.accept()).await.unwrap().unwrap();
     let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
     ws.send(Message::Text(
-        json!({"op": 8, "d": {"heartbeat_interval": 45_000}}).to_string(),
+        json!({"op": 8, "d": {"heartbeat_interval": 45_000}})
+            .to_string()
+            .into(),
     ))
     .await
     .unwrap();

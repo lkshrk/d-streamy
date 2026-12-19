@@ -108,7 +108,9 @@ async fn voice_identify_with_unknown_token_closes_4004() {
     let hello = ws.next().await.unwrap().unwrap();
     assert!(hello.to_text().unwrap().contains("\"op\":8"));
     let identify = json!({ "op": 0, "d": { "server_id": MOCK_GUILD_ID, "user_id": "1", "session_id": "x", "token": "nope" } });
-    ws.send(Message::Text(identify.to_string())).await.unwrap();
+    ws.send(Message::Text(identify.to_string().into()))
+        .await
+        .unwrap();
     match timeout(T, ws.next()).await.unwrap() {
         Some(Ok(Message::Close(Some(f)))) => {
             assert_eq!(u16::from(f.code), vo::CLOSE_AUTHENTICATION_FAILED)
@@ -200,7 +202,9 @@ async fn voice_resume_after_4006_closes_4006() {
         "server_id": identify["server_id"], "session_id": identify["session_id"],
         "token": identify["token"], "seq_ack": 0,
     } });
-    ws.send(Message::Text(resume.to_string())).await.unwrap();
+    ws.send(Message::Text(resume.to_string().into()))
+        .await
+        .unwrap();
     match timeout(T, ws.next()).await.unwrap() {
         Some(Ok(Message::Close(Some(f)))) => {
             assert_eq!(u16::from(f.code), vo::CLOSE_SESSION_NO_LONGER_VALID)

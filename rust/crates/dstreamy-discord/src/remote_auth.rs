@@ -143,7 +143,7 @@ where
     S: futures_util::Sink<Message> + Unpin,
     S::Error: std::fmt::Display,
 {
-    sink.send(Message::Text(packet.to_string()))
+    sink.send(Message::Text(packet.to_string().into()))
         .await
         .map_err(|e| RemoteAuthError::Closed(e.to_string()))
 }

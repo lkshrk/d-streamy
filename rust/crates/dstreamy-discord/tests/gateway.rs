@@ -467,8 +467,8 @@ async fn zlib_stream_messages_split_across_frames() {
     let ready = json!({"op": 0, "s": 1, "t": "READY", "d": common::ready_fixture("ws://unused")});
     let frame = conn.zlib_frame(&ready);
     let (head, tail) = frame.split_at(frame.len() / 3);
-    conn.send_raw(Message::Binary(head.to_vec())).await;
-    conn.send_raw(Message::Binary(tail.to_vec())).await;
+    conn.send_raw(Message::Binary(head.to_vec().into())).await;
+    conn.send_raw(Message::Binary(tail.to_vec().into())).await;
 
     let client = timeout(STEP, client).await.unwrap().unwrap().unwrap();
     assert_eq!(client.voice_channels("200000000000000001").len(), 3);
