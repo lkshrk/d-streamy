@@ -1,0 +1,14 @@
+{
+  "display_name": "@_manifest_display_name@",
+  "id": "524ea39c-d253-45ab-aad1-3c6eabd2fddb",
+  "version": "@PLUGIN_VERSION@",
+  "name": "@_manifest_name@",
+  "description": "Streams OBS's output to Discord Go Live.",
+  "urls": {
+    "repository": "@PLUGIN_WEBSITE@",
+    "website": "@PLUGIN_WEBSITE@",
+    "support": "@PLUGIN_WEBSITE@/issues"
+  },
+  "has_banner": false,
+  "has_icon": false
+}

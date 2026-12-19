@@ -262,7 +262,7 @@ jobs:
     defaults:
       run:
         working-directory: rust
-    steps:
+    steps: &rust-windows-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -277,6 +277,16 @@ jobs:
           cargo test -p dstreamy-ipc --locked
       - run: cargo check --workspace --all-targets --locked
       - run: cargo test --workspace --locked --no-fail-fast
+
+  rust-windows-arm64:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
+    runs-on: windows-11-arm
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: rust
+    steps: *rust-windows-steps
 
   browser-login-linux:
     needs: changes

@@ -14,7 +14,7 @@ mod ui;
 mod worker;
 
 use std::ffi::CStr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::ptr;
 use std::sync::atomic::{AtomicPtr, Ordering};
 
@@ -49,11 +49,26 @@ fn module_binary() -> Option<PathBuf> {
     }
 }
 
-/// Lets the plugin start the `dstreamy.exe` it ships beside its DLL when no serve runs.
+/// The folder holding the plugin's files: the library's own, or the plugin root when OBS loaded the legacy `bin/64bit` copy.
+fn install_dir() -> Option<PathBuf> {
+    module_binary()?.parent().map(plugin_root)
+}
+
+fn plugin_root(dir: &Path) -> PathBuf {
+    if cfg!(windows)
+        && dir.ends_with(Path::new("bin").join("64bit"))
+        && let Some(root) = dir.parent().and_then(Path::parent)
+    {
+        return root.to_path_buf();
+    }
+    dir.to_path_buf()
+}
+
+/// Lets the plugin start the `dstreamy.exe` it ships with when no serve runs.
 #[cfg(windows)]
 fn install_launcher() {
     use dstreamy_obs_producer::{Endpoint, launch};
-    let Some(exe) = module_binary().and_then(|dll| Some(dll.parent()?.join("dstreamy.exe"))) else {
+    let Some(exe) = install_dir().map(|dir| dir.join("dstreamy.exe")) else {
         return;
     };
     if !exe.is_file() {
@@ -154,4 +169,18 @@ pub extern "C" fn obs_module_unload() {
         crate::hooks::observe("unloaded", || serde_json::json!({}));
         log::info("unloaded");
     });
+}
+
+#[cfg(all(test, windows))]
+mod install_dir_tests {
+    use super::plugin_root;
+    use std::path::Path;
+
+    #[test]
+    fn a_legacy_bin_64bit_copy_finds_its_files_at_the_plugin_root() {
+        let root = Path::new("plugins").join("obs-dstreamy");
+        assert_eq!(plugin_root(&root.join("bin").join("64bit")), root);
+        assert_eq!(plugin_root(&root), root);
+        assert_eq!(plugin_root(&root.join("bin")), root.join("bin"));
+    }
 }

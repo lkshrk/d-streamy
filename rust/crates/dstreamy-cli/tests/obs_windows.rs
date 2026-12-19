@@ -72,7 +72,7 @@ impl Obs {
         copy_dir(&stage, &plugin);
         std::fs::copy(
             assert_cmd::cargo::cargo_bin("dstreamy"),
-            plugin.join("bin").join("64bit").join("dstreamy.exe"),
+            plugin.join("dstreamy.exe"),
         )
         .unwrap();
 

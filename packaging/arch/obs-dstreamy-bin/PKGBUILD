@@ -35,6 +35,7 @@ package() {
   install -Dm755 "$plugins/obs-dstreamy.so" -t "$pkgdir/usr/lib/obs-plugins/"
   install -Dm755 "$plugins/dstreamy-ui/obs-dstreamy-ui.so" -t "$pkgdir/usr/lib/obs-plugins/dstreamy-ui/"
   install -Dm644 "$plugins/dstreamy-ui/THIRD_PARTY_NOTICES.txt" -t "$pkgdir/usr/lib/obs-plugins/dstreamy-ui/"
+  install -Dm644 share/obs/obs-plugins/obs-dstreamy/manifest.json -t "$pkgdir/usr/share/obs/obs-plugins/obs-dstreamy/"
   install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname/"
   ln -s /usr/lib/obs-plugins/dstreamy-ui/THIRD_PARTY_NOTICES.txt "$pkgdir/usr/share/licenses/$pkgname/THIRD_PARTY_NOTICES.txt"
 }

@@ -93,6 +93,12 @@ fn main() {
     for define in &config.defines {
         builder = builder.clang_arg(format!("-D{define}"));
     }
+    // simde's C11 fence path on Arm needs stdatomic.h, which it only gets from GCC-compatible compilers.
+    if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc")
+        && env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("aarch64")
+    {
+        builder = builder.clang_args(["-include", "stdatomic.h"]);
+    }
 
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("bindings.rs");
     builder

@@ -225,13 +225,14 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("rust-ci.yml finished failure", result.stdout + result.stderr)
 
-    def test_universal_checks_avoid_verify_arch(self):
+    def test_macos_binaries_are_checked_to_be_arm64_only(self):
         for path in (ROOT / ".github/workflows/release.yml", ROOT / "scripts/release.sh",
                      ROOT / "scripts/build.sh"):
             with self.subTest(path=path):
                 self.assertNotIn("-verify_arch", path.read_text())
-        self.assertIn("check-universal.sh target/universal/dstreamy", workflow("release.yml"))
-        self.assertIn("check-universal.sh", (ROOT / "scripts/release.sh").read_text())
+                self.assertNotIn("x86_64-apple-darwin", path.read_text())
+        self.assertIn("check-arm64.sh target/aarch64-apple-darwin/release/dstreamy", workflow("release.yml"))
+        self.assertIn("check-arm64.sh", (ROOT / "scripts/release.sh").read_text())
 
     def test_normal_vendor_features_are_rejected(self):
         script = step("rust-ci.yml", "Shipped crates never enable test-only features")
@@ -250,7 +251,6 @@ class WorkflowTests(unittest.TestCase):
         script = step("release.yml", "Refuse test-only features in the bundled daemon")
         self.assertNotIn("--features browser-login", script)
         self.assertIn("aarch64-apple-darwin", script)
-        self.assertIn("x86_64-apple-darwin", script)
         for feature in ("test-hooks", "test-rtp-start", "test-support", "test-pattern", "openh264"):
             result, _ = self.shell(script, cargo_body=f'''printf 'discord-stream-rs feature "{feature}"\\n' ''')
             self.assertNotEqual(result.returncode, 0)
@@ -273,7 +273,7 @@ class WorkflowTests(unittest.TestCase):
         source = workflow("release.yml")
         for platform, base, extension, install_path in (
             ("linux", "$plugins", "so", "${CMAKE_INSTALL_LIBDIR}/obs-plugins/"),
-            ("windows", "$bin", "dll", "${CMAKE_PROJECT_NAME}/bin/64bit/")):
+            ("windows", "$bin", "dll", "${CMAKE_PROJECT_NAME}/")):
             section = re.split(r"\n  [a-z-]+:\n", source.split(f"\n  obs-{platform}:\n", 1)[1], maxsplit=1)[0]
             with self.subTest(platform=platform):
                 self.assertIn('DESTINATION "' + install_path + folder + '"', cmake)
@@ -298,19 +298,21 @@ class WorkflowTests(unittest.TestCase):
                         t.addfile(info, io.BytesIO(b"x"))
             (dist / (name + ".sha256")).write_text(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {name}\n")
         cli = ["README.md", "LICENSE", "THIRD_PARTY_NOTICES.txt"]
-        for target in ("aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-unknown-linux-gnu",
-                       "aarch64-unknown-linux-gnu"):
+        for target in ("aarch64-apple-darwin", "x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"):
             stem = f"dstreamy-{version}-{target}"
             archive(stem + ".tar.gz", [f"{stem}/{e}" for e in ["dstreamy", *cli]])
-        stem = f"dstreamy-{version}-x86_64-pc-windows-msvc"
-        archive(stem + ".zip", [f"{stem}/{e}" for e in ["dstreamy.exe", *cli]])
-        archive(f"D-Streamy-{version}-macos-universal.zip", ["D-Streamy.app/Contents/MacOS/dstreamy"])
+        for target in ("x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"):
+            stem = f"dstreamy-{version}-{target}"
+            archive(stem + ".zip", [f"{stem}/{e}" for e in ["dstreamy.exe", *cli]])
+        archive(f"D-Streamy-{version}-macos-arm64.zip", ["D-Streamy.app/Contents/MacOS/dstreamy"])
         archive(f"obs-dstreamy-{version}-linux-x86_64.tar.gz", ["./lib/x86_64-linux-gnu/obs-plugins/obs-dstreamy.so"])
-        archive(f"obs-dstreamy-{version}-macos-universal.zip", ["obs-dstreamy.plugin/Contents/MacOS/obs-dstreamy"])
-        plugin = ["obs-dstreamy.dll", "dstreamy-ui/obs-dstreamy-ui.dll", "dstreamy-ui/THIRD_PARTY_NOTICES.txt"]
+        archive(f"obs-dstreamy-{version}-macos-arm64.zip", ["obs-dstreamy.plugin/Contents/MacOS/obs-dstreamy"])
+        plugin = ["obs-dstreamy.dll", "bin/64bit/obs-dstreamy.dll", "data/manifest.json",
+                  "dstreamy-ui/obs-dstreamy-ui.dll", "dstreamy-ui/THIRD_PARTY_NOTICES.txt"]
         if plugin_exe:
             plugin.append("dstreamy.exe")
-        archive(f"obs-dstreamy-{version}-windows-x64.zip", [f"obs-dstreamy/bin/64bit/{e}" for e in plugin])
+        for arch in ("x64", "arm64"):
+            archive(f"obs-dstreamy-{version}-windows-{arch}.zip", [f"obs-dstreamy/{e}" for e in plugin])
         return subprocess.run([str(ROOT / "scripts/check-release-assets.sh"), version, str(dist)],
                               text=True, capture_output=True)
 
@@ -344,8 +346,8 @@ class WorkflowTests(unittest.TestCase):
                 self.assertIn("scripts/check-release-assets.sh \"$VERSION\" dist", section)
         glob = "*-0.1.0-*"
         self.assertFalse(fnmatch.fnmatch("arch-packages", glob))
-        for name in ("dstreamy-0.1.0-x86_64-unknown-linux-gnu", "D-Streamy-0.1.0-macos-universal",
-                     "obs-dstreamy-0.1.0-windows-x64"):
+        for name in ("dstreamy-0.1.0-x86_64-unknown-linux-gnu", "D-Streamy-0.1.0-macos-arm64",
+                     "obs-dstreamy-0.1.0-windows-x64", "obs-dstreamy-0.1.0-windows-arm64"):
             self.assertTrue(fnmatch.fnmatch(name, glob), name)
         release = job_section("release")
         self.assertIn('gh release upload "$TAG" dist/*.tar.gz dist/*.zip dist/*.sha256 --clobber', release)
@@ -356,9 +358,13 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn("Hold back the Windows plugin", source)
         cli = re.split(r"\n  [a-z-]+:\n", source.split("\n  cli:\n", 1)[1], maxsplit=1)[0]
         self.assertIn("- target: x86_64-pc-windows-msvc", cli)
+        self.assertIn("- target: aarch64-pc-windows-msvc", cli)
         section = re.split(r"\n  [a-z-]+:\n", source.split("\n  obs-windows:\n", 1)[1], maxsplit=1)[0]
         self.assertRegex(section, r"needs: \[[^\]]*\bcli\b")
-        self.assertIn("name: dstreamy-${{ needs.version.outputs.version }}-x86_64-pc-windows-msvc", section)
+        self.assertIn("name: dstreamy-${{ needs.version.outputs.version }}-${{ matrix.target }}", section)
+        for arch, target in (("x64", "x86_64-pc-windows-msvc"), ("arm64", "aarch64-pc-windows-msvc")):
+            self.assertRegex(section, rf"- arch: {arch}\n\s+os: [\w-]+\n\s+target: {target}\n")
+        self.assertIn("PACKAGE: obs-dstreamy-${{ needs.version.outputs.version }}-windows-${{ matrix.arch }}", section)
         self.assertIn('sha256sum -c "$ARCHIVE.zip.sha256"', section)
         self.assertIn('--append "$(cygpath -u "$RUNNER_TEMP")/cli/out/THIRD_PARTY_NOTICES.txt"', section)
 
@@ -367,7 +373,7 @@ class WorkflowTests(unittest.TestCase):
         for platform, target, destination in (
             ("linux", "x86_64-unknown-linux-gnu", '$plugins/dstreamy-ui/THIRD_PARTY_NOTICES.txt'),
             ("macos", "aarch64-apple-darwin", 'Resources/THIRD_PARTY_NOTICES.txt'),
-            ("windows", "x86_64-pc-windows-msvc", '$bin/dstreamy-ui/THIRD_PARTY_NOTICES.txt')):
+            ("windows", "${{ matrix.target }}", '$bin/dstreamy-ui/THIRD_PARTY_NOTICES.txt')):
             section = re.split(r"\n  [a-z-]+:\n", source.split(f"\n  obs-{platform}:\n", 1)[1], maxsplit=1)[0]
             with self.subTest(platform=platform):
                 self.assertIn("third-party-notices.py", section)
@@ -376,7 +382,7 @@ class WorkflowTests(unittest.TestCase):
                 self.assertIn("--target " + target, section)
                 self.assertIn('--append "' + destination + '"', section)
                 if platform == "macos":
-                    self.assertIn("--target x86_64-apple-darwin", section)
+                    self.assertNotIn("x86_64-apple-darwin", section)
                     self.assertLess(section.index("third-party-notices.py"), section.index("codesign --force"))
 
     def test_runs_the_release_gate_waits_for_are_never_cancelled_on_main(self):
@@ -1007,7 +1013,8 @@ exit 0
                 archive("obs-dstreamy-0.1.0-linux-x86_64.tar.gz", {
                     "./LICENSE": b"x", f"{plugins}/obs-dstreamy.so": b"x",
                     f"{plugins}/dstreamy-ui/obs-dstreamy-ui.so": b"x",
-                    f"{plugins}/dstreamy-ui/THIRD_PARTY_NOTICES.txt": notices.encode()})
+                    f"{plugins}/dstreamy-ui/THIRD_PARTY_NOTICES.txt": notices.encode(),
+                    "./share/obs/obs-plugins/obs-dstreamy/manifest.json": b"{}"})
             cli("x86_64-unknown-linux-gnu", b"\x3e\x00")
             cli("aarch64-unknown-linux-gnu", b"\xb7\x00")
             plugin(plugin_notices)
@@ -1021,8 +1028,9 @@ exit 0
             listing = lambda pkg: subprocess.run(["bsdtar", "-tf", str(out / pkg)], text=True, capture_output=True,
                                                  check=True).stdout.split()
             self.assertIn("usr/bin/dstreamy", listing("aarch64/dstreamy-bin-0.1.0-1-aarch64.pkg.tar.zst"))
-            self.assertIn("usr/lib/obs-plugins/dstreamy-ui/obs-dstreamy-ui.so",
-                          listing("x86_64/obs-dstreamy-bin-0.1.0-1-x86_64.pkg.tar.zst"))
+            plugin_files = listing("x86_64/obs-dstreamy-bin-0.1.0-1-x86_64.pkg.tar.zst")
+            self.assertIn("usr/lib/obs-plugins/dstreamy-ui/obs-dstreamy-ui.so", plugin_files)
+            self.assertIn("usr/share/obs/obs-plugins/obs-dstreamy/manifest.json", plugin_files)
             plugin(plugin_notices + self.notices(["LGPL-2.1-only"]))
             result = build()
             self.assertNotEqual(result.returncode, 0)

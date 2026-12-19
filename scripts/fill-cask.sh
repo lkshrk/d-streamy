@@ -7,7 +7,7 @@ version=$1
 dist=$2
 cask=$3
 
-file="$dist/D-Streamy-$version-macos-universal.zip.sha256"
+file="$dist/D-Streamy-$version-macos-arm64.zip.sha256"
 sum=$(cut -d' ' -f1 "$file")
 [[ $sum =~ ^[0-9a-f]{64}$ ]] || { echo "$file holds no sha256" >&2; exit 1; }
 

@@ -60,7 +60,7 @@ fn has_main_window() -> bool {
 }
 
 fn library_path() -> Option<PathBuf> {
-    Some(crate::module_binary()?.parent()?.join(FOLDER).join(LIBRARY))
+    Some(crate::install_dir()?.join(FOLDER).join(LIBRARY))
 }
 
 const FALLBACK: &str = "Tools > D-Streamy opens the settings dialog instead";

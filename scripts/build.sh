@@ -9,14 +9,11 @@ VERSION="${VERSION:-0.0.0}"
 VERSION="${VERSION#v}"
 
 SWIFT_FLAGS=(-c release --package-path "$ROOT")
-if [ "${UNIVERSAL:-0}" = "1" ]; then
-    SWIFT_FLAGS+=(--arch arm64 --arch x86_64)
-fi
 
 echo "==> Building App (Swift)..."
 swift build "${SWIFT_FLAGS[@]}"
 
-# DSTREAMY_DAEMON points at a prebuilt (e.g. universal) dstreamy; otherwise build one for this Mac.
+# DSTREAMY_DAEMON points at a prebuilt dstreamy; otherwise build one for this Mac.
 if [ -z "${DSTREAMY_DAEMON:-}" ]; then
     echo "==> Building dstreamy (Rust)..."
     (cd "$ROOT/rust" && cargo build --release --locked -p dstreamy-cli)
@@ -31,14 +28,9 @@ cp "$(swift build "${SWIFT_FLAGS[@]}" --show-bin-path)/$APP_NAME" "$APP/Contents
 cp "$DSTREAMY_DAEMON" "$APP/Contents/MacOS/dstreamy"
 chmod +x "$APP/Contents/MacOS/dstreamy"
 
-if [ "${UNIVERSAL:-0}" = "1" ]; then
-    NOTICE_TARGETS=(--target aarch64-apple-darwin --target x86_64-apple-darwin)
-else
-    NOTICE_TARGETS=(--target "$(rustc -vV | sed -n 's/^host: //p')")
-fi
 cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE"
 python3 "$SCRIPT_DIR/third-party-notices.py" --manifest "$ROOT/rust/Cargo.toml" \
-    "${NOTICE_TARGETS[@]}" --output "$APP/Contents/Resources/THIRD_PARTY_NOTICES.txt"
+    --target "$(rustc -vV | sed -n 's/^host: //p')" --output "$APP/Contents/Resources/THIRD_PARTY_NOTICES.txt"
 
 echo "==> Compiling asset catalog..."
 xcrun actool "$ROOT/App/Assets.xcassets" \
