@@ -1172,24 +1172,46 @@ fn serve_kept_pace(
         }
         panic!("{what}: {drops}");
     }
-    let queued = source_queue_peak(status, what);
+    let queued = source_queue_peak(status, stalls, window, fps, what)?;
     eprintln!("{what}: serve dropped nothing; its source queue peaked at {queued} frames");
     Ok(())
 }
 
-/// `max_queued` of serve's source, which stays under `SOURCE_QUEUE_BOUND` while serve keeps up with the producer.
-fn source_queue_peak(status: &Value, what: &str) -> u64 {
-    let now = status["source"]["stats"]["queued"].as_u64().unwrap();
-    let queued = status["source"]["stats"]["max_queued"]
+/// `max_queued` of serve's source, which stays under `SOURCE_QUEUE_BOUND` while serve keeps up with the producer; a deeper queue that stalls explain is inconclusive.
+fn source_queue_peak(
+    status: &Value,
+    stalls: &[Stall],
+    window: (Instant, Instant),
+    fps: i64,
+    what: &str,
+) -> Result<u64, Stalled> {
+    let source = &status["source"]["stats"];
+    let now = source["queued"].as_u64().unwrap();
+    let queued = source["max_queued"]
         .as_u64()
         .unwrap_or_else(|| panic!("{what}: no source stats in {status}"));
     assert!(
-        now <= queued && queued <= SOURCE_QUEUE_BOUND,
-        "{what}: serve's source queue reached {queued} frames, over {SOURCE_QUEUE_BOUND}: serve fell behind the producer; session {}, source {}",
-        status["stats"],
-        status["source"]["stats"]
+        now <= queued,
+        "{what}: queued {now} over max_queued {queued}"
     );
-    queued
+    if queued <= SOURCE_QUEUE_BOUND {
+        return Ok(queued);
+    }
+    let deep = format!(
+        "{what}: serve's source queue reached {queued} frames, over {SOURCE_QUEUE_BOUND}: serve fell behind the producer; session {}, source {}",
+        status["stats"], source
+    );
+    let lossless = status["stats"]["last_error"].is_null()
+        && ["dropped_video", "dropped_audio"]
+            .iter()
+            .all(|key| source[key].as_u64() == Some(0));
+    if lossless && stalls_fill_queue(stalls, window, fps) {
+        return Err(Stalled(format!(
+            "{deep}; {}",
+            stall_summary(stalls, window.0)
+        )));
+    }
+    panic!("{deep}");
 }
 
 /// `Harness::wait`, failing with serve's drops when they explain the missing frames.
@@ -1246,7 +1268,6 @@ fn restart_kept_pace(
         assert!(!strict_mode, "{why}");
         eprintln!("{why}");
     }
-    source_queue_peak(status, what);
 }
 
 fn check_restart_prefix(
@@ -1646,6 +1667,57 @@ fn a_deep_source_queue_fails_a_replay_without_any_drop() {
         window,
         30,
         "synthetic",
+    );
+}
+
+#[test]
+fn a_deep_source_queue_after_stalls_that_fill_it_is_inconclusive() {
+    let window = five_seconds();
+    let long = [(
+        window.0 + Duration::from_secs(1),
+        window.0 + Duration::from_millis(1_300),
+    )];
+    let verdict = serve_kept_pace(
+        &serve_status(0, 0, SOURCE_QUEUE_BOUND + 3),
+        &long,
+        window,
+        30,
+        "synthetic",
+    );
+    let Err(Stalled(why)) = verdict else {
+        panic!("{verdict:?}")
+    };
+    assert!(why.contains("source queue reached 11 frames"), "{why}");
+}
+
+#[test]
+#[should_panic(expected = "source queue reached 9 frames")]
+fn a_deep_source_queue_with_source_loss_fails_whatever_the_stalls() {
+    let window = five_seconds();
+    let long = [(
+        window.0 + Duration::from_secs(1),
+        window.0 + Duration::from_millis(1_300),
+    )];
+    let mut status = serve_status(0, 0, SOURCE_QUEUE_BOUND + 1);
+    status["source"]["stats"]["dropped_video"] = 2.into();
+    let _ = source_queue_peak(&status, &long, window, 30, "synthetic");
+}
+
+#[test]
+fn a_stalled_deep_restart_queue_is_inconclusive_only_outside_strict_mode() {
+    let window = five_seconds();
+    let stalls = [(
+        window.0 + Duration::from_secs(1),
+        window.0 + Duration::from_millis(1_300),
+    )];
+    let status = serve_status(0, 0, SOURCE_QUEUE_BOUND + 2);
+    restart_kept_pace(&status, &stalls, window, 30, "restart", false);
+    let failed = std::panic::catch_unwind(|| {
+        restart_kept_pace(&status, &stalls, window, 30, "restart", true)
+    });
+    assert!(
+        failed.is_err(),
+        "strict replay accepted a stalled deep queue"
     );
 }
 
