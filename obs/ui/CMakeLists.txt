@@ -37,13 +37,13 @@ if(OS_MACOS)
       "${plugin_rundir}/${CMAKE_PROJECT_NAME}.plugin/Contents/Resources/THIRD_PARTY_NOTICES.txt"
   )
 elseif(OS_WINDOWS)
-  # A subfolder: libobs tries every library in the module's own folder as a module.
+  # A subfolder: libobs tries every library in a legacy module folder as a module.
   set_target_properties(${ui_target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$<1:${plugin_rundir}/dstreamy-ui>")
-  install(TARGETS ${ui_target} RUNTIME DESTINATION "${CMAKE_PROJECT_NAME}/bin/64bit/dstreamy-ui")
-  install(FILES "$<TARGET_PDB_FILE:${ui_target}>" DESTINATION "${CMAKE_PROJECT_NAME}/bin/64bit/dstreamy-ui" OPTIONAL)
+  install(TARGETS ${ui_target} RUNTIME DESTINATION "${CMAKE_PROJECT_NAME}/dstreamy-ui")
+  install(FILES "$<TARGET_PDB_FILE:${ui_target}>" DESTINATION "${CMAKE_PROJECT_NAME}/dstreamy-ui" OPTIONAL)
   install(
     FILES icons/LICENSE
-    DESTINATION "${CMAKE_PROJECT_NAME}/bin/64bit/dstreamy-ui"
+    DESTINATION "${CMAKE_PROJECT_NAME}/dstreamy-ui"
     RENAME THIRD_PARTY_NOTICES.txt
   )
 else()

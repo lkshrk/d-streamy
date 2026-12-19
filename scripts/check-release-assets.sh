@@ -45,8 +45,9 @@ need "obs-dstreamy-$version-macos-arm64.zip"
 for arch in x64 arm64; do
   plugin="obs-dstreamy-$version-windows-$arch.zip"
   need "$plugin"
-  for entry in obs-dstreamy.dll dstreamy.exe dstreamy-ui/obs-dstreamy-ui.dll dstreamy-ui/THIRD_PARTY_NOTICES.txt; do
-    unzip -Z1 "$plugin" | grep -x "obs-dstreamy/bin/64bit/$entry" >/dev/null \
+  for entry in obs-dstreamy.dll dstreamy.exe bin/64bit/obs-dstreamy.dll data/manifest.json \
+    dstreamy-ui/obs-dstreamy-ui.dll dstreamy-ui/THIRD_PARTY_NOTICES.txt; do
+    unzip -Z1 "$plugin" | grep -x "obs-dstreamy/$entry" >/dev/null \
       || { echo "$plugin lacks $entry" >&2; exit 1; }
   done
 done

@@ -33,6 +33,12 @@ link=$<TARGET_LINKER_FILE:OBS::libobs>
 "
   )
 
+  file(READ "${CMAKE_SOURCE_DIR}/buildspec.json" _manifest_buildspec)
+  string(JSON _manifest_display_name GET "${_manifest_buildspec}" displayName)
+  string(JSON _manifest_name GET "${_manifest_buildspec}" name)
+  set(manifest "${CMAKE_CURRENT_BINARY_DIR}/manifest.json")
+  configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/manifest.json.in" "${manifest}" @ONLY)
+
   set(cargo_env "DSTREAMY_OBS_CONFIG=${obs_config}")
   if(OS_MACOS)
     execute_process(
@@ -99,6 +105,7 @@ link=$<TARGET_LINKER_FILE:OBS::libobs>
       COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${cargo_target_dir}/${target}.universal" "${module}"
       COMMAND ${check_hooks} "-DLIBRARY=${module}" -P "${hooks_script}"
       COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_CURRENT_BINARY_DIR}/Info.plist" "${contents}/Info.plist"
+      COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${manifest}" "${contents}/Resources/manifest.json"
       WORKING_DIRECTORY "${_ARP_CRATE_DIR}"
       BYPRODUCTS "${module}"
       COMMENT "Build ${target} (${arches}) with cargo"
@@ -123,10 +130,10 @@ link=$<TARGET_LINKER_FILE:OBS::libobs>
       VERBATIM
       USES_TERMINAL
     )
-    install(
-      FILES "${rundir}/${target}.dll" "${rundir}/${_ARP_LIB_NAME}.pdb"
-      DESTINATION "${target}/bin/64bit"
-    )
+    install(FILES "${rundir}/${target}.dll" "${rundir}/${_ARP_LIB_NAME}.pdb" DESTINATION "${target}")
+    # OBS 32 only loads bin/64bit; OBS 33 loads the copy above and skips this one.
+    install(FILES "${rundir}/${target}.dll" DESTINATION "${target}/bin/64bit")
+    install(FILES "${manifest}" DESTINATION "${target}/data")
   else()
     set(built "${cargo_target_dir}/release/lib${_ARP_LIB_NAME}.so")
     add_custom_target(
@@ -143,5 +150,6 @@ link=$<TARGET_LINKER_FILE:OBS::libobs>
       USES_TERMINAL
     )
     install(PROGRAMS "${rundir}/${target}.so" DESTINATION "${CMAKE_INSTALL_LIBDIR}/obs-plugins")
+    install(FILES "${manifest}" DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/obs/obs-plugins/${target}")
   endif()
 endfunction()

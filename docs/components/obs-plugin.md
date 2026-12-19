@@ -271,12 +271,12 @@ OBS 32.2.2 is the build baseline (`obs/buildspec.json`). OBS CI also runs the Li
 |---|---|---|
 | Linux x86_64 | `obs-dstreamy-<version>-linux-x86_64.tar.gz`, prefix-relative | `lib/x86_64-linux-gnu/obs-plugins/obs-dstreamy.so` and `lib/x86_64-linux-gnu/obs-plugins/dstreamy-ui/obs-dstreamy-ui.so` |
 | macOS arm64 | `obs-dstreamy-<version>-macos-arm64.zip` | `obs-dstreamy.plugin/Contents/MacOS/obs-dstreamy` and `obs-dstreamy-ui.dylib`, both `arm64` only |
-| Windows x64 | `obs-dstreamy-<version>-windows-x64.zip` | `obs-dstreamy/bin/64bit/obs-dstreamy.dll`, `dstreamy.exe`, `dstreamy-ui/obs-dstreamy-ui.dll` |
+| Windows x64 | `obs-dstreamy-<version>-windows-x64.zip` | `obs-dstreamy/obs-dstreamy.dll`, `dstreamy.exe`, `dstreamy-ui/obs-dstreamy-ui.dll`, `data/manifest.json`, and `bin/64bit/obs-dstreamy.dll` for OBS 32 |
 | Windows on Arm | `obs-dstreamy-<version>-windows-arm64.zip` | the same layout, built for ARM64; native ARM64 OBS can't load the x64 plugin |
 
 - **Linux.** On Debian or Ubuntu with OBS in `/usr`, unpack the tarball's `lib/` into `/usr`. Otherwise copy both files into the per-user folder `~/.config/obs-studio/plugins/obs-dstreamy/bin/64bit/`, keeping `dstreamy-ui/` as a subfolder next to `obs-dstreamy.so` (README). The release job fails if any other `.so` sits beside `obs-dstreamy.so`, because libobs would try it as a module.
 - **macOS.** Copy `obs-dstreamy.plugin` to `~/Library/Application Support/obs-studio/plugins/` (README). When signing secrets are set, the release signs the bundle with a Developer ID and the hardened runtime, notarizes it and staples it (`release.yml`). The module carries the rpath `@executable_path/../Frameworks` and the install name `@rpath/obs-dstreamy` (`dstreamy-obs/build.rs`).
-- **Windows.** Unzip the `obs-dstreamy` folder into `%ProgramData%\obs-studio\plugins\`. `dstreamy.exe` must stay beside `obs-dstreamy.dll`. The release job checks that `obs-dstreamy.dll` is the only DLL in the module folder.
+- **Windows.** Unzip the `obs-dstreamy` folder into `%ProgramData%\obs-studio\plugins\`. OBS 33 loads `obs-dstreamy\obs-dstreamy.dll`, its new plugin layout, and skips the legacy `bin\64bit` copy; OBS 32 only knows `bin\64bit`. Either copy finds `dstreamy.exe` and `dstreamy-ui\` in the `obs-dstreamy` folder. The release job checks that `obs-dstreamy.dll` is the only DLL in both module folders. The `bin\64bit` copy can go once OBS 34 stops loading legacy plugins.
 
 Each package carries a `THIRD_PARTY_NOTICES.txt`: next to the UI library on Linux and Windows, and in `Contents/Resources/` on macOS (`obs/ui/CMakeLists.txt`). Every platform's file also lists the plugin's Rust dependencies, and the Windows file also appends the CLI's notices (`release.yml`).
 

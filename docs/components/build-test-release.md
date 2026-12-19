@@ -353,7 +353,7 @@ The Linux CLI builds in Debian 12 so glibc 2.36 sets the floor, not the runner's
 | `D-Streamy-<v>-macos-arm64.zip` | `D-Streamy.app` with `Contents/MacOS/dstreamy` |
 | `obs-dstreamy-<v>-linux-x86_64.tar.gz` | An install tree for a Debian-style `/usr`: `lib/x86_64-linux-gnu/obs-plugins/obs-dstreamy.so` and `dstreamy-ui/`, plus `LICENSE` |
 | `obs-dstreamy-<v>-macos-arm64.zip` | `obs-dstreamy.plugin` for `~/Library/Application Support/obs-studio/plugins/` |
-| `obs-dstreamy-<v>-windows-x64.zip`, `obs-dstreamy-<v>-windows-arm64.zip` | `obs-dstreamy/` for `%ProgramData%\obs-studio\plugins\`: `bin/64bit/obs-dstreamy.dll`, `dstreamy.exe`, `dstreamy-ui/obs-dstreamy-ui.dll`, `dstreamy-ui/THIRD_PARTY_NOTICES.txt`, `LICENSE` |
+| `obs-dstreamy-<v>-windows-x64.zip`, `obs-dstreamy-<v>-windows-arm64.zip` | `obs-dstreamy/` for `%ProgramData%\obs-studio\plugins\`: `obs-dstreamy.dll`, `bin/64bit/obs-dstreamy.dll` (OBS 32), `data/manifest.json`, `dstreamy.exe`, `dstreamy-ui/obs-dstreamy-ui.dll`, `dstreamy-ui/THIRD_PARTY_NOTICES.txt`, `LICENSE` |
 
 ### Reproducibility measures
 

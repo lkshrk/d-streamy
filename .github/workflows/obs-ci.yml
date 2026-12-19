@@ -713,16 +713,19 @@ jobs:
           stage="$(cygpath -m "$RUNNER_TEMP")/stage"
           cmake --install obs/build_${{ matrix.arch }} --config RelWithDebInfo --prefix "$stage"
           find "$stage" -print
-          bin="$stage/obs-dstreamy/bin/64bit"
-          for f in obs-dstreamy.dll dstreamy_obs.pdb dstreamy-ui/obs-dstreamy-ui.dll dstreamy-ui/obs-dstreamy-ui.pdb \
-            dstreamy-ui/THIRD_PARTY_NOTICES.txt; do
-            test -f "$bin/$f" || { echo "the install lacks obs-dstreamy/bin/64bit/$f"; exit 1; }
+          bin="$stage/obs-dstreamy"
+          for f in obs-dstreamy.dll dstreamy_obs.pdb bin/64bit/obs-dstreamy.dll data/manifest.json \
+            dstreamy-ui/obs-dstreamy-ui.dll dstreamy-ui/obs-dstreamy-ui.pdb dstreamy-ui/THIRD_PARTY_NOTICES.txt; do
+            test -f "$bin/$f" || { echo "the install lacks obs-dstreamy/$f"; exit 1; }
           done
           grep -q "Tabler Icons" "$bin/dstreamy-ui/THIRD_PARTY_NOTICES.txt"
-          if find "$bin" -maxdepth 1 -name '*.dll' ! -name obs-dstreamy.dll | grep .; then
-            echo "libobs would try these as modules: only obs-dstreamy.dll may sit in the module folder"
-            exit 1
-          fi
+          jq -e '.display_name == "D-Streamy" and (.version | length > 0)' "$bin/data/manifest.json"
+          for dir in "$bin" "$bin/bin/64bit"; do
+            if find "$dir" -maxdepth 1 -name '*.dll' ! -name obs-dstreamy.dll | grep .; then
+              echo "libobs would try these as modules: only obs-dstreamy.dll may sit in a module folder"
+              exit 1
+            fi
+          done
 
       - name: D-Streamy status-bar panel test
         working-directory: obs
@@ -749,9 +752,10 @@ jobs:
           ws="$GITHUB_WORKSPACE"
           cfg="$(cygpath -u "$APPDATA")/obs-studio"
           # Windows OBS looks for plugins under CSIDL_COMMON_APPDATA (35), not %APPDATA% (frontend/widgets/OBSBasic.cpp:149).
-          plugin="$(cygpath -u -F 35)/obs-studio/plugins/obs-dstreamy"
-          mkdir -p "$plugin/bin/64bit" "$plugin/data"
-          cp -R "$ws/obs/build_${{ matrix.arch }}/rundir/obs-dstreamy.dll" "$ws/obs/build_${{ matrix.arch }}/rundir/dstreamy-ui" "$plugin/bin/64bit/"
+          plugins="$(cygpath -u -F 35)/obs-studio/plugins"
+          rm -rf "$plugins/obs-dstreamy"
+          mkdir -p "$plugins"
+          cp -R "$(cygpath -u "$RUNNER_TEMP")/stage/obs-dstreamy" "$plugins/"
           export EXPECT_LOG_LINE=$'[obs-dstreamy] added the D-Streamy status-bar panel\n[obs-dstreamy] added Tools > D-Streamy\n[obs-dstreamy] unloaded'
           cd "$(cygpath -u "$OBS_PREFIX")/bin/64bit"
           bash "$ws/obs/tests/frontend/frontend-smoke.sh" "$cfg" "$OBS_LOGS/frontend-stdout.log" ./obs64.exe \

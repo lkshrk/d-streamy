@@ -453,6 +453,7 @@ jobs:
           plugins="$RUNNER_TEMP/stage/lib/x86_64-linux-gnu/obs-plugins"
           test -f "$plugins/obs-dstreamy.so"
           test -f "$plugins/dstreamy-ui/obs-dstreamy-ui.so"
+          test -f "$RUNNER_TEMP/stage/share/obs/obs-plugins/obs-dstreamy/manifest.json"
           grep -q "Tabler Icons" "$plugins/dstreamy-ui/THIRD_PARTY_NOTICES.txt"
           python3 "$GITHUB_WORKSPACE/scripts/third-party-notices.py" \
             --manifest "$GITHUB_WORKSPACE/rust/crates/dstreamy-obs/Cargo.toml" --package dstreamy-obs \
@@ -621,17 +622,18 @@ jobs:
           (cd "$cli" && sha256sum -c "$ARCHIVE.zip.sha256")
           7z e -y "-o$(cygpath -w "$cli/out")" "$(cygpath -w "$cli/$ARCHIVE.zip")" \
             "$ARCHIVE/dstreamy.exe" "$ARCHIVE/THIRD_PARTY_NOTICES.txt" >/dev/null
-          cp "$cli/out/dstreamy.exe" "$(cygpath -u "$RUNNER_TEMP")/stage/obs-dstreamy/bin/64bit/"
+          cp "$cli/out/dstreamy.exe" "$(cygpath -u "$RUNNER_TEMP")/stage/obs-dstreamy/"
       - name: Check the staged layout
         shell: bash
         run: |
           set -euo pipefail
           stage="$(cygpath -u "$RUNNER_TEMP")/stage"
           find "$stage" -print
-          bin="$stage/obs-dstreamy/bin/64bit"
+          bin="$stage/obs-dstreamy"
           "$bin/dstreamy.exe" --version
-          for f in obs-dstreamy.dll dstreamy.exe dstreamy-ui/obs-dstreamy-ui.dll dstreamy-ui/THIRD_PARTY_NOTICES.txt; do
-            test -f "$bin/$f" || { echo "the install lacks obs-dstreamy/bin/64bit/$f"; exit 1; }
+          for f in obs-dstreamy.dll dstreamy.exe bin/64bit/obs-dstreamy.dll data/manifest.json \
+            dstreamy-ui/obs-dstreamy-ui.dll dstreamy-ui/THIRD_PARTY_NOTICES.txt; do
+            test -f "$bin/$f" || { echo "the install lacks obs-dstreamy/$f"; exit 1; }
           done
           python3 "$GITHUB_WORKSPACE/scripts/third-party-notices.py" \
             --manifest "$GITHUB_WORKSPACE/rust/crates/dstreamy-obs/Cargo.toml" --package dstreamy-obs \
@@ -639,10 +641,12 @@ jobs:
             --append "$bin/dstreamy-ui/THIRD_PARTY_NOTICES.txt" \
             --append "$(cygpath -u "$RUNNER_TEMP")/cli/out/THIRD_PARTY_NOTICES.txt" \
             --output "$bin/dstreamy-ui/THIRD_PARTY_NOTICES.txt"
-          if find "$bin" -maxdepth 1 -name '*.dll' ! -name obs-dstreamy.dll | grep .; then
-            echo "libobs would try these as modules: only obs-dstreamy.dll may sit in the module folder"
-            exit 1
-          fi
+          for dir in "$bin" "$bin/bin/64bit"; do
+            if find "$dir" -maxdepth 1 -name '*.dll' ! -name obs-dstreamy.dll | grep .; then
+              echo "libobs would try these as modules: only obs-dstreamy.dll may sit in a module folder"
+              exit 1
+            fi
+          done
           cmake -DTEST_HOOKS=OFF -DWINDOWS=ON "-DLIBRARY=$(cygpath -m "$bin/obs-dstreamy.dll")" \
             -P "$(cygpath -m "$GITHUB_WORKSPACE")/obs/cmake/common/check_test_hooks.cmake"
       - name: Package

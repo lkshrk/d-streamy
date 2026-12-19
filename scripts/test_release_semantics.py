@@ -273,7 +273,7 @@ class WorkflowTests(unittest.TestCase):
         source = workflow("release.yml")
         for platform, base, extension, install_path in (
             ("linux", "$plugins", "so", "${CMAKE_INSTALL_LIBDIR}/obs-plugins/"),
-            ("windows", "$bin", "dll", "${CMAKE_PROJECT_NAME}/bin/64bit/")):
+            ("windows", "$bin", "dll", "${CMAKE_PROJECT_NAME}/")):
             section = re.split(r"\n  [a-z-]+:\n", source.split(f"\n  obs-{platform}:\n", 1)[1], maxsplit=1)[0]
             with self.subTest(platform=platform):
                 self.assertIn('DESTINATION "' + install_path + folder + '"', cmake)
@@ -307,11 +307,12 @@ class WorkflowTests(unittest.TestCase):
         archive(f"D-Streamy-{version}-macos-arm64.zip", ["D-Streamy.app/Contents/MacOS/dstreamy"])
         archive(f"obs-dstreamy-{version}-linux-x86_64.tar.gz", ["./lib/x86_64-linux-gnu/obs-plugins/obs-dstreamy.so"])
         archive(f"obs-dstreamy-{version}-macos-arm64.zip", ["obs-dstreamy.plugin/Contents/MacOS/obs-dstreamy"])
-        plugin = ["obs-dstreamy.dll", "dstreamy-ui/obs-dstreamy-ui.dll", "dstreamy-ui/THIRD_PARTY_NOTICES.txt"]
+        plugin = ["obs-dstreamy.dll", "bin/64bit/obs-dstreamy.dll", "data/manifest.json",
+                  "dstreamy-ui/obs-dstreamy-ui.dll", "dstreamy-ui/THIRD_PARTY_NOTICES.txt"]
         if plugin_exe:
             plugin.append("dstreamy.exe")
         for arch in ("x64", "arm64"):
-            archive(f"obs-dstreamy-{version}-windows-{arch}.zip", [f"obs-dstreamy/bin/64bit/{e}" for e in plugin])
+            archive(f"obs-dstreamy-{version}-windows-{arch}.zip", [f"obs-dstreamy/{e}" for e in plugin])
         return subprocess.run([str(ROOT / "scripts/check-release-assets.sh"), version, str(dist)],
                               text=True, capture_output=True)
 
@@ -1012,7 +1013,8 @@ exit 0
                 archive("obs-dstreamy-0.1.0-linux-x86_64.tar.gz", {
                     "./LICENSE": b"x", f"{plugins}/obs-dstreamy.so": b"x",
                     f"{plugins}/dstreamy-ui/obs-dstreamy-ui.so": b"x",
-                    f"{plugins}/dstreamy-ui/THIRD_PARTY_NOTICES.txt": notices.encode()})
+                    f"{plugins}/dstreamy-ui/THIRD_PARTY_NOTICES.txt": notices.encode(),
+                    "./share/obs/obs-plugins/obs-dstreamy/manifest.json": b"{}"})
             cli("x86_64-unknown-linux-gnu", b"\x3e\x00")
             cli("aarch64-unknown-linux-gnu", b"\xb7\x00")
             plugin(plugin_notices)
@@ -1026,8 +1028,9 @@ exit 0
             listing = lambda pkg: subprocess.run(["bsdtar", "-tf", str(out / pkg)], text=True, capture_output=True,
                                                  check=True).stdout.split()
             self.assertIn("usr/bin/dstreamy", listing("aarch64/dstreamy-bin-0.1.0-1-aarch64.pkg.tar.zst"))
-            self.assertIn("usr/lib/obs-plugins/dstreamy-ui/obs-dstreamy-ui.so",
-                          listing("x86_64/obs-dstreamy-bin-0.1.0-1-x86_64.pkg.tar.zst"))
+            plugin_files = listing("x86_64/obs-dstreamy-bin-0.1.0-1-x86_64.pkg.tar.zst")
+            self.assertIn("usr/lib/obs-plugins/dstreamy-ui/obs-dstreamy-ui.so", plugin_files)
+            self.assertIn("usr/share/obs/obs-plugins/obs-dstreamy/manifest.json", plugin_files)
             plugin(plugin_notices + self.notices(["LGPL-2.1-only"]))
             result = build()
             self.assertNotEqual(result.returncode, 0)
