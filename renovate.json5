@@ -43,5 +43,17 @@
       matchPackageNames: ["objc2", "objc2-*"],
       groupName: "objc2",
     },
+    {
+      // rust/fuzz and the OBS plugin are separate workspaces that reach these crates through path dependencies.
+      matchManagers: ["cargo"],
+      postUpgradeTasks: {
+        commands: [
+          "cargo fetch --manifest-path rust/fuzz/Cargo.toml",
+          "cargo fetch --manifest-path rust/crates/dstreamy-obs/Cargo.toml",
+        ],
+        fileFilters: ["rust/fuzz/Cargo.lock", "rust/crates/dstreamy-obs/Cargo.lock"],
+        executionMode: "branch",
+      },
+    },
   ],
 }
