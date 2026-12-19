@@ -34,11 +34,10 @@ APP_NAME="D-Streamy"
 VERSION="${VERSION:-${TAG:-0.1.0}}"
 VERSION="${VERSION#v}"
 
-if [ -z "${DSTREAMY_DAEMON:-}" ] || ! "$SCRIPT_DIR/check-universal.sh" "$DSTREAMY_DAEMON"; then
-    echo "error: set DSTREAMY_DAEMON to a universal (arm64 + x86_64) dstreamy" >&2
+if [ -z "${DSTREAMY_DAEMON:-}" ] || ! "$SCRIPT_DIR/check-arm64.sh" "$DSTREAMY_DAEMON"; then
+    echo "error: set DSTREAMY_DAEMON to an arm64 dstreamy" >&2
     exit 1
 fi
-export UNIVERSAL=1
 
 echo "==> Building release (version $VERSION)..."
 VERSION="$VERSION" SKIP_SIGN=1 "$SCRIPT_DIR/build.sh"

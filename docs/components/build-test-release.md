@@ -71,7 +71,7 @@ The plugin, from `obs/`. Presets in `obs/CMakePresets.json`:
 | Preset | Platform | Build directory | Generator |
 |---|---|---|---|
 | `ubuntu-x86_64` / `ubuntu-ci-x86_64` | Linux | `build_x86_64` | Ninja |
-| `macos` / `macos-ci` | macOS (universal) | `build_macos` | Xcode |
+| `macos` / `macos-ci` | macOS (arm64) | `build_macos` | Xcode |
 | `windows-x64` / `windows-ci-x64` | Windows | `build_x64` | Visual Studio 18 2026 |
 
 Test presets exist only for `ubuntu-x86_64` and `ubuntu-ci-x86_64`. CI uses the `-ci` presets. Release builds use the plain ones.
@@ -86,7 +86,7 @@ CMake options:
 - `DSTREAMY_PLUGIN_TEST_HOOKS` (default `OFF`): builds the crate with `--features test-hooks`. Tests only, never shipped.
 - `DSTREAMY_UI=OFF`: builds the plugin without the Qt panel. CI checks that this also works without Qt.
 
-The app, from the repository root: `bash scripts/build.sh` makes `bin/D-Streamy.app`. It builds `dstreamy` itself unless `DSTREAMY_DAEMON` points at a prebuilt one. `UNIVERSAL=1` builds both architectures. It signs with `CODESIGN_IDENTITY`, which defaults to the maintainer's Apple Development identity; set your own, or `SKIP_SIGN=1` to skip signing. `bash scripts/install.sh` builds and copies the app into `/Applications` (`DSTREAMY_INSTALL_DIR` overrides it; `--release` uses `scripts/release.sh`).
+The app, from the repository root: `bash scripts/build.sh` makes `bin/D-Streamy.app`. It builds `dstreamy` itself unless `DSTREAMY_DAEMON` points at a prebuilt one. It signs with `CODESIGN_IDENTITY`, which defaults to the maintainer's Apple Development identity; set your own, or `SKIP_SIGN=1` to skip signing. `bash scripts/install.sh` builds and copies the app into `/Applications` (`DSTREAMY_INSTALL_DIR` overrides it; `--release` uses `scripts/release.sh`).
 
 ### Test commands
 
@@ -259,7 +259,7 @@ Jobs that build or check what ships stay on `ubuntu-24.04`: the Rust Linux matri
 | `ci.yml` (CI) | `build-test` | `xcode-27` | Builds `dstreamy` with `test-hooks` and `mock-discord`, then `swift test` with `DSTREAMY_INTEGRATION=1` |
 | `rust-ci.yml` (Rust CI) | `rust-macos` | `xcode-27` | fmt, clippy, clippy and lib/`browser_login` tests with `browser-login`, nextest, `trace_replay`, doc tests, cross-user IPC |
 | | `rust-linux-x86_64`, `rust-linux-aarch64` | `ubuntu-24.04`, `ubuntu-24.04-arm` | fmt, clippy, nextest, `trace_replay`, doc tests, test-only feature guard, no-webview guard, cross-user IPC |
-| | `rust-windows` | `windows-2025` | clippy and tests of `dstreamy-ipc` (named pipes), `cargo check --workspace --all-targets`, `cargo test --workspace --no-fail-fast` |
+| | `rust-windows`, `rust-windows-arm64` | `windows-2025`, `windows-11-arm` | clippy and tests of `dstreamy-ipc` (named pipes), `cargo check --workspace --all-targets`, `cargo test --workspace --no-fail-fast` |
 | | `browser-login-linux` | `ubuntu-26.04` | clippy and tests with `browser-login`, `browser_smoke` under Xvfb (must pass exactly once and with a display), binary links WebKitGTK 4.1 |
 | | `service-linux` | `ubuntu-26.04` | Starts a user systemd manager, then installs, kills and restarts the real service |
 | | `cargo-deny` | `ubuntu-26.04` | `cargo deny --locked check` in both workspaces (cargo-deny 0.20.2) |
@@ -267,7 +267,7 @@ Jobs that build or check what ships stay on `ubuntu-24.04`: the Rust Linux matri
 | `obs-ci.yml` (OBS) | `obs-linux-plugin` (OBS 32.2.2) | `ubuntu-24.04` | Plugin with test hooks; `dstreamy-cli --test obs_plugin`: OBS through the plugin to `serve` and mock Discord |
 | | `obs-linux-plugin` (OBS 33.0.1) | `ubuntu-26.04` | Same end-to-end test against OBS 33.0.1 |
 | | `obs-linux-checks` | `ubuntu-24.04` | ctest; install layout; build without the panel and Qt; workspace settings match; plugin crate gates; release build has no hooks; frontend ABI check; 5 s harness trace with A/V marker check; trace recording, drift and spec checks; frontend smoke with and without the UI library; encoder settings |
-| | `obs-macos` | `xcode-27` | Universal build with hooks; bundle checks (slices, install names, no `obs-frontend-api` link, minos 12.0, dependencies only from OBS.app or the system); install layout; panel ctest; crate gates for both slices; load and panic tests and encoder settings per slice; OBS.app loads the plugin |
+| | `obs-macos` | `xcode-27` | arm64 build with hooks; bundle checks (arm64 only, install names, no `obs-frontend-api` link, minos 12.0, dependencies only from OBS.app or the system); install layout; panel ctest; crate gates; load and panic tests and encoder settings; OBS.app loads the plugin |
 | | `obs-windows` | `windows-2025` | Build with hooks; crate gates and tests; DLL exports and imports; install layout; panel ctest; load and panic tests; `obs64` loads the plugin; end-to-end: `obs64` starts the bundled `serve`, streams to mock Discord and ends `serve` on exit (`dstreamy-cli --test obs_windows`) |
 | `fuzz.yml` (Fuzz) | `rust-fuzz` | `ubuntu-26.04` | `rust/fuzz/Cargo.lock` is current (`cargo metadata --locked`); the three fuzz targets (see Fuzzing) |
 
@@ -300,7 +300,7 @@ flowchart TD
   reh["push release-rehearsal"] --> version
   version --> gate["ci-gate: CI, Rust CI, Fuzz, OBS passed"]
   gate --> cli["cli: 5 targets"]
-  gate --> app["app: universal, signed, notarized"]
+  gate --> app["app: arm64, signed, notarized"]
   gate --> obsux["obs-linux, obs-macos"]
   cli --> obswin["obs-windows: bundles dstreamy.exe"]
   cli --> arch["arch: pacman packages, unsigned check"]
@@ -329,10 +329,10 @@ Triggers (`release.yml`): a tag matching `v[0-9]+.[0-9]+.[0-9]+`, any push to `r
 
 | Job | Runner | Does |
 |---|---|---|
-| `cli` | `xcode-27` (both macOS targets), `ubuntu-24.04` and `ubuntu-24.04-arm` in a `debian:bookworm` container, `windows-2025` | Refuses test-only features; `cargo build --release --locked -p dstreamy-cli --features browser-login --target <target>`; checks the Linux binary links WebKitGTK 4.1; signs and notarizes the macOS binary; runs `--version` (x86_64 macOS under Rosetta); packages with third-party notices |
-| `app` | `xcode-27` | Refuses test-only features in the bundled daemon; builds both macOS slices and joins them with `lipo`; checks both slices report `dstreamy <version>`; builds and signs the app with `scripts/release.sh`, or unsigned with `scripts/build.sh` when the signing secrets are missing; notarizes and staples |
+| `cli` | `xcode-27` (arm64), `ubuntu-24.04` and `ubuntu-24.04-arm` in a `debian:bookworm` container, `windows-2025`, `windows-11-arm` | Refuses test-only features; `cargo build --release --locked -p dstreamy-cli --features browser-login --target <target>`; checks the Linux binary links WebKitGTK 4.1; signs and notarizes the macOS binary; runs `--version`; packages with third-party notices |
+| `app` | `xcode-27` | Refuses test-only features in the bundled daemon; builds `dstreamy` for arm64, checks it is arm64-only with `scripts/check-arm64.sh` and reports `dstreamy <version>`; builds and signs the app with `scripts/release.sh`, or unsigned with `scripts/build.sh` when the signing secrets are missing; notarizes and staples |
 | `obs-linux` | `ubuntu-24.04` | Builds with `ubuntu-x86_64` against the cached OBS prefix; stages the install; appends Rust notices; checks only `obs-dstreamy.so` sits in the module folder; checks no test hooks |
-| `obs-macos` | `xcode-27` | Universal `macos` preset; checks both slices; appends notices; checks no test hooks; signs the UI dylib then the bundle; notarizes and staples |
+| `obs-macos` | `xcode-27` | arm64 `macos` preset; checks both binaries are arm64-only; appends notices; checks no test hooks; signs the UI dylib then the bundle; notarizes and staples |
 | `obs-windows` | `windows-2025` | `windows-x64` preset; verifies and unpacks the Windows CLI zip; copies `dstreamy.exe` next to `obs-dstreamy.dll`; merges plugin, panel and CLI notices; checks layout and no test hooks |
 | `arch` | `ubuntu-24.04` in an `archlinux:base-devel` container | Verifies the Linux assets' checksums; builds the pacman packages with makepkg as a non-root user; checks their contents; syncs an unsigned repository of them with pacman |
 
@@ -345,13 +345,13 @@ The Linux CLI builds in Debian 12 so glibc 2.36 sets the floor, not the runner's
 | File | Contents |
 |---|---|
 | `dstreamy-<v>-aarch64-apple-darwin.tar.gz` | `dstreamy`, `README.md`, `LICENSE`, `THIRD_PARTY_NOTICES.txt` in a `dstreamy-<v>-<target>/` folder |
-| `dstreamy-<v>-x86_64-apple-darwin.tar.gz` | same |
 | `dstreamy-<v>-x86_64-unknown-linux-gnu.tar.gz` | same |
 | `dstreamy-<v>-aarch64-unknown-linux-gnu.tar.gz` | same |
 | `dstreamy-<v>-x86_64-pc-windows-msvc.zip` | `dstreamy.exe`, `README.md`, `LICENSE`, `THIRD_PARTY_NOTICES.txt` in a `dstreamy-<v>-x86_64-pc-windows-msvc/` folder |
-| `D-Streamy-<v>-macos-universal.zip` | `D-Streamy.app` with `Contents/MacOS/dstreamy` |
+| `dstreamy-<v>-aarch64-pc-windows-msvc.zip` | same, in a `dstreamy-<v>-aarch64-pc-windows-msvc/` folder |
+| `D-Streamy-<v>-macos-arm64.zip` | `D-Streamy.app` with `Contents/MacOS/dstreamy` |
 | `obs-dstreamy-<v>-linux-x86_64.tar.gz` | An install tree for a Debian-style `/usr`: `lib/x86_64-linux-gnu/obs-plugins/obs-dstreamy.so` and `dstreamy-ui/`, plus `LICENSE` |
-| `obs-dstreamy-<v>-macos-universal.zip` | `obs-dstreamy.plugin` for `~/Library/Application Support/obs-studio/plugins/` |
+| `obs-dstreamy-<v>-macos-arm64.zip` | `obs-dstreamy.plugin` for `~/Library/Application Support/obs-studio/plugins/` |
 | `obs-dstreamy-<v>-windows-x64.zip` | `obs-dstreamy/` for `%ProgramData%\obs-studio\plugins\`: `bin/64bit/obs-dstreamy.dll`, `dstreamy.exe`, `dstreamy-ui/obs-dstreamy-ui.dll`, `dstreamy-ui/THIRD_PARTY_NOTICES.txt`, `LICENSE` |
 
 ### Reproducibility measures

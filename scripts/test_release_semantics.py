@@ -225,13 +225,14 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("rust-ci.yml finished failure", result.stdout + result.stderr)
 
-    def test_universal_checks_avoid_verify_arch(self):
+    def test_macos_binaries_are_checked_to_be_arm64_only(self):
         for path in (ROOT / ".github/workflows/release.yml", ROOT / "scripts/release.sh",
                      ROOT / "scripts/build.sh"):
             with self.subTest(path=path):
                 self.assertNotIn("-verify_arch", path.read_text())
-        self.assertIn("check-universal.sh target/universal/dstreamy", workflow("release.yml"))
-        self.assertIn("check-universal.sh", (ROOT / "scripts/release.sh").read_text())
+                self.assertNotIn("x86_64-apple-darwin", path.read_text())
+        self.assertIn("check-arm64.sh target/aarch64-apple-darwin/release/dstreamy", workflow("release.yml"))
+        self.assertIn("check-arm64.sh", (ROOT / "scripts/release.sh").read_text())
 
     def test_normal_vendor_features_are_rejected(self):
         script = step("rust-ci.yml", "Shipped crates never enable test-only features")
@@ -250,7 +251,6 @@ class WorkflowTests(unittest.TestCase):
         script = step("release.yml", "Refuse test-only features in the bundled daemon")
         self.assertNotIn("--features browser-login", script)
         self.assertIn("aarch64-apple-darwin", script)
-        self.assertIn("x86_64-apple-darwin", script)
         for feature in ("test-hooks", "test-rtp-start", "test-support", "test-pattern", "openh264"):
             result, _ = self.shell(script, cargo_body=f'''printf 'discord-stream-rs feature "{feature}"\\n' ''')
             self.assertNotEqual(result.returncode, 0)
@@ -298,15 +298,15 @@ class WorkflowTests(unittest.TestCase):
                         t.addfile(info, io.BytesIO(b"x"))
             (dist / (name + ".sha256")).write_text(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {name}\n")
         cli = ["README.md", "LICENSE", "THIRD_PARTY_NOTICES.txt"]
-        for target in ("aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-unknown-linux-gnu",
-                       "aarch64-unknown-linux-gnu"):
+        for target in ("aarch64-apple-darwin", "x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"):
             stem = f"dstreamy-{version}-{target}"
             archive(stem + ".tar.gz", [f"{stem}/{e}" for e in ["dstreamy", *cli]])
-        stem = f"dstreamy-{version}-x86_64-pc-windows-msvc"
-        archive(stem + ".zip", [f"{stem}/{e}" for e in ["dstreamy.exe", *cli]])
-        archive(f"D-Streamy-{version}-macos-universal.zip", ["D-Streamy.app/Contents/MacOS/dstreamy"])
+        for target in ("x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"):
+            stem = f"dstreamy-{version}-{target}"
+            archive(stem + ".zip", [f"{stem}/{e}" for e in ["dstreamy.exe", *cli]])
+        archive(f"D-Streamy-{version}-macos-arm64.zip", ["D-Streamy.app/Contents/MacOS/dstreamy"])
         archive(f"obs-dstreamy-{version}-linux-x86_64.tar.gz", ["./lib/x86_64-linux-gnu/obs-plugins/obs-dstreamy.so"])
-        archive(f"obs-dstreamy-{version}-macos-universal.zip", ["obs-dstreamy.plugin/Contents/MacOS/obs-dstreamy"])
+        archive(f"obs-dstreamy-{version}-macos-arm64.zip", ["obs-dstreamy.plugin/Contents/MacOS/obs-dstreamy"])
         plugin = ["obs-dstreamy.dll", "dstreamy-ui/obs-dstreamy-ui.dll", "dstreamy-ui/THIRD_PARTY_NOTICES.txt"]
         if plugin_exe:
             plugin.append("dstreamy.exe")
@@ -344,7 +344,7 @@ class WorkflowTests(unittest.TestCase):
                 self.assertIn("scripts/check-release-assets.sh \"$VERSION\" dist", section)
         glob = "*-0.1.0-*"
         self.assertFalse(fnmatch.fnmatch("arch-packages", glob))
-        for name in ("dstreamy-0.1.0-x86_64-unknown-linux-gnu", "D-Streamy-0.1.0-macos-universal",
+        for name in ("dstreamy-0.1.0-x86_64-unknown-linux-gnu", "D-Streamy-0.1.0-macos-arm64",
                      "obs-dstreamy-0.1.0-windows-x64"):
             self.assertTrue(fnmatch.fnmatch(name, glob), name)
         release = job_section("release")
@@ -356,6 +356,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn("Hold back the Windows plugin", source)
         cli = re.split(r"\n  [a-z-]+:\n", source.split("\n  cli:\n", 1)[1], maxsplit=1)[0]
         self.assertIn("- target: x86_64-pc-windows-msvc", cli)
+        self.assertIn("- target: aarch64-pc-windows-msvc", cli)
         section = re.split(r"\n  [a-z-]+:\n", source.split("\n  obs-windows:\n", 1)[1], maxsplit=1)[0]
         self.assertRegex(section, r"needs: \[[^\]]*\bcli\b")
         self.assertIn("name: dstreamy-${{ needs.version.outputs.version }}-x86_64-pc-windows-msvc", section)
@@ -376,7 +377,7 @@ class WorkflowTests(unittest.TestCase):
                 self.assertIn("--target " + target, section)
                 self.assertIn('--append "' + destination + '"', section)
                 if platform == "macos":
-                    self.assertIn("--target x86_64-apple-darwin", section)
+                    self.assertNotIn("x86_64-apple-darwin", section)
                     self.assertLess(section.index("third-party-notices.py"), section.index("codesign --force"))
 
     def test_runs_the_release_gate_waits_for_are_never_cancelled_on_main(self):

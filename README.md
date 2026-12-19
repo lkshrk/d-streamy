@@ -29,12 +29,13 @@ No release of this version has been published yet. Until then, [build from sourc
 
 | File | What |
 |---|---|
-| `dstreamy-<version>-<target>.tar.gz` | The CLI for `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` |
-| `dstreamy-<version>-x86_64-pc-windows-msvc.zip` | The CLI for Windows |
+| `dstreamy-<version>-<target>.tar.gz` | The CLI for `aarch64-apple-darwin` (Apple Silicon), `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` |
+| `dstreamy-<version>-x86_64-pc-windows-msvc.zip` | The CLI for Windows x64 |
+| `dstreamy-<version>-aarch64-pc-windows-msvc.zip` | The CLI for Windows on Arm |
 | `obs-dstreamy-<version>-linux-x86_64.tar.gz` | The OBS plugin for Linux |
-| `obs-dstreamy-<version>-macos-universal.zip` | The OBS plugin for macOS |
-| `obs-dstreamy-<version>-windows-x64.zip` | The OBS plugin for Windows, with `dstreamy.exe` |
-| `D-Streamy-<version>-macos-universal.zip` | The macOS menu bar app |
+| `obs-dstreamy-<version>-macos-arm64.zip` | The OBS plugin for macOS (Apple Silicon) |
+| `obs-dstreamy-<version>-windows-x64.zip` | The OBS plugin for Windows x64, with `dstreamy.exe` |
+| `D-Streamy-<version>-macos-arm64.zip` | The macOS menu bar app (Apple Silicon) |
 
 On macOS, Homebrew installs the CLI and the app from the `lkshrk/tap` tap: `brew install lkshrk/tap/dstreamy` and `brew install --cask lkshrk/tap/d-streamy`. On Arch Linux, use the [pacman repository](#pacman).
 
@@ -112,7 +113,7 @@ The plugin talks to `dstreamy serve`, which holds the Discord login and session:
 
 ### macOS app
 
-Unzip `D-Streamy-<version>-macos-universal.zip` into `/Applications`, or use the Homebrew cask. The app needs the Screen Recording permission, which macOS asks for on the first stream.
+Unzip `D-Streamy-<version>-macos-arm64.zip` into `/Applications`, or use the Homebrew cask. The app needs the Screen Recording permission, which macOS asks for on the first stream.
 
 ## Usage
 

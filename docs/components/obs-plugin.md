@@ -270,7 +270,7 @@ OBS 32.2.2 is the build baseline (`obs/buildspec.json`). OBS CI also runs the Li
 | Platform | Release package | Layout |
 |---|---|---|
 | Linux x86_64 | `obs-dstreamy-<version>-linux-x86_64.tar.gz`, prefix-relative | `lib/x86_64-linux-gnu/obs-plugins/obs-dstreamy.so` and `lib/x86_64-linux-gnu/obs-plugins/dstreamy-ui/obs-dstreamy-ui.so` |
-| macOS universal | `obs-dstreamy-<version>-macos-universal.zip` | `obs-dstreamy.plugin/Contents/MacOS/obs-dstreamy` and `obs-dstreamy-ui.dylib`, both `x86_64 arm64` |
+| macOS arm64 | `obs-dstreamy-<version>-macos-arm64.zip` | `obs-dstreamy.plugin/Contents/MacOS/obs-dstreamy` and `obs-dstreamy-ui.dylib`, both `arm64` only |
 | Windows x64 | `obs-dstreamy-<version>-windows-x64.zip` | `obs-dstreamy/bin/64bit/obs-dstreamy.dll`, `dstreamy.exe`, `dstreamy-ui/obs-dstreamy-ui.dll` |
 
 - **Linux.** On Debian or Ubuntu with OBS in `/usr`, unpack the tarball's `lib/` into `/usr`. Otherwise copy both files into the per-user folder `~/.config/obs-studio/plugins/obs-dstreamy/bin/64bit/`, keeping `dstreamy-ui/` as a subfolder next to `obs-dstreamy.so` (README). The release job fails if any other `.so` sits beside `obs-dstreamy.so`, because libobs would try it as a module.
@@ -286,7 +286,7 @@ The plugin builds only through the CMake presets in `obs/`. A build needs cargo,
 | OS | Configure and build | Generator |
 |---|---|---|
 | Linux | `cmake --preset ubuntu-x86_64` then `cmake --build --preset ubuntu-x86_64` | Ninja |
-| macOS | `cmake --preset macos` then `cmake --build --preset macos` | Xcode, universal |
+| macOS | `cmake --preset macos` then `cmake --build --preset macos` | Xcode, arm64 |
 | Windows | `cmake --preset windows-x64` then `cmake --build --preset windows-x64` | Visual Studio 18 2026 |
 
 The `*-ci` presets (`ubuntu-ci-x86_64`, `macos-ci`, `windows-ci-x64`) are what CI uses. Only the Ubuntu presets have test presets. Point `CMAKE_PREFIX_PATH` at the OBS prefix. CMake options:

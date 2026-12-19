@@ -152,9 +152,6 @@ jobs:
         include:
           - target: aarch64-apple-darwin
             os: xcode-27
-          - target: x86_64-apple-darwin
-            os: xcode-27
-            rosetta: true
           - target: x86_64-unknown-linux-gnu
             os: ubuntu-24.04
             container: debian:bookworm
@@ -165,6 +162,10 @@ jobs:
             rustup_sha256: 9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282
           - target: x86_64-pc-windows-msvc
             os: windows-2025
+            exe: .exe
+            archive: zip
+          - target: aarch64-pc-windows-msvc
+            os: windows-11-arm
             exe: .exe
             archive: zip
     runs-on: ${{ matrix.os }}
@@ -275,11 +276,8 @@ jobs:
           key-p8: ${{ secrets.NOTARY_KEY_P8 }}
           key-id: ${{ secrets.NOTARY_KEY_ID }}
           issuer-id: ${{ secrets.NOTARY_ISSUER_ID }}
-      - name: Install Rosetta
-        if: matrix.rosetta
-        run: sudo softwareupdate --install-rosetta --agree-to-license
       - name: Smoke test
-        run: ${{ matrix.rosetta && 'arch -x86_64' || '' }} "target/$TARGET/release/dstreamy$EXE" --version
+        run: '"target/$TARGET/release/dstreamy$EXE" --version'
       - name: Package the CLI
         run: |
           set -euo pipefail
@@ -319,7 +317,7 @@ jobs:
     timeout-minutes: 90
     env:
       VERSION: ${{ needs.version.outputs.version }}
-      PACKAGE: D-Streamy-${{ needs.version.outputs.version }}-macos-universal
+      PACKAGE: D-Streamy-${{ needs.version.outputs.version }}-macos-arm64
       MACOS_SIGNING: ${{ secrets.SIGNING_IDENTITY != '' && secrets.DEVELOPER_ID_CERT_P12 != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -339,44 +337,28 @@ jobs:
         working-directory: rust
         run: |
           rustup toolchain install
-          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          rustup target add aarch64-apple-darwin
       - name: Refuse test-only features in the bundled daemon
         working-directory: rust
         run: |
           set -euo pipefail
-          for target in aarch64-apple-darwin x86_64-apple-darwin; do
-            out=$(for crate in dstreamy-cli dstreamy-discord discord-stream-rs dstreamy-ipc dstreamy-media; do
-              cargo tree --locked -p dstreamy-cli -e features,normal --target "$target" -i "$crate"
-            done)
-            if grep -E 'feature "(test-hooks|test-rtp-start|test-support|test-pattern|openh264)"' <<<"$out"; then
-              echo "a test-only feature reaches the bundled daemon" >&2
-              exit 1
-            fi
-          done
-      - name: Build universal dstreamy
+          out=$(for crate in dstreamy-cli dstreamy-discord discord-stream-rs dstreamy-ipc dstreamy-media; do
+            cargo tree --locked -p dstreamy-cli -e features,normal --target aarch64-apple-darwin -i "$crate"
+          done)
+          if grep -E 'feature "(test-hooks|test-rtp-start|test-support|test-pattern|openh264)"' <<<"$out"; then
+            echo "a test-only feature reaches the bundled daemon" >&2
+            exit 1
+          fi
+      - name: Build dstreamy
         working-directory: rust
         env:
           MACOSX_DEPLOYMENT_TARGET: "14.0"
         run: |
           set -euo pipefail
           cargo build --release --locked -p dstreamy-cli --target aarch64-apple-darwin
-          cargo build --release --locked -p dstreamy-cli --target x86_64-apple-darwin
-          mkdir -p target/universal
-          lipo -create -output target/universal/dstreamy \
-            target/aarch64-apple-darwin/release/dstreamy \
-            target/x86_64-apple-darwin/release/dstreamy
-          ../scripts/check-universal.sh target/universal/dstreamy
-      - name: Install Rosetta
-        run: sudo softwareupdate --install-rosetta --agree-to-license
-      - name: Run both slices of the universal dstreamy
-        working-directory: rust
-        run: |
-          set -euo pipefail
-          for slice in arm64 x86_64; do
-            out=$(arch "-$slice" target/universal/dstreamy --version)
-            echo "$slice: $out"
-            test "$out" = "dstreamy $VERSION" || { echo "::error::$slice slice reports '$out', expected dstreamy $VERSION"; exit 1; }
-          done
+          ../scripts/check-arm64.sh target/aarch64-apple-darwin/release/dstreamy
+          out=$(target/aarch64-apple-darwin/release/dstreamy --version)
+          test "$out" = "dstreamy $VERSION" || { echo "::error::dstreamy reports '$out', expected dstreamy $VERSION"; exit 1; }
       - name: Import signing certificate
         if: env.MACOS_SIGNING == 'true'
         uses: ./.github/actions/macos-signing-keychain
@@ -389,14 +371,14 @@ jobs:
           CODESIGN_IDENTITY: ${{ secrets.SIGNING_IDENTITY }}
         run: |
           set -euo pipefail
-          DSTREAMY_DAEMON="$PWD/rust/target/universal/dstreamy" bash scripts/release.sh
-          scripts/check-universal.sh bin/D-Streamy.app/Contents/MacOS/D-Streamy
+          DSTREAMY_DAEMON="$PWD/rust/target/aarch64-apple-darwin/release/dstreamy" bash scripts/release.sh
+          scripts/check-arm64.sh bin/D-Streamy.app/Contents/MacOS/D-Streamy
       - name: Build unsigned (rehearsal without signing secrets)
         if: env.MACOS_SIGNING != 'true'
         run: |
           set -euo pipefail
-          DSTREAMY_DAEMON="$PWD/rust/target/universal/dstreamy" UNIVERSAL=1 SKIP_SIGN=1 bash scripts/build.sh
-          scripts/check-universal.sh bin/D-Streamy.app/Contents/MacOS/D-Streamy
+          DSTREAMY_DAEMON="$PWD/rust/target/aarch64-apple-darwin/release/dstreamy" SKIP_SIGN=1 bash scripts/build.sh
+          scripts/check-arm64.sh bin/D-Streamy.app/Contents/MacOS/D-Streamy
       - name: Zip the app for notarization
         if: env.MACOS_SIGNING == 'true'
         run: ditto -c -k --sequesterRsrc --keepParent bin/D-Streamy.app "$RUNNER_TEMP/D-Streamy-notarize.zip"
@@ -504,7 +486,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 120
     env:
-      PACKAGE: obs-dstreamy-${{ needs.version.outputs.version }}-macos-universal
+      PACKAGE: obs-dstreamy-${{ needs.version.outputs.version }}-macos-arm64
       MACOS_SIGNING: ${{ secrets.SIGNING_IDENTITY != '' && secrets.DEVELOPER_ID_CERT_P12 != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -521,8 +503,8 @@ jobs:
         working-directory: rust
         run: |
           rustup toolchain install
-          rustup target add aarch64-apple-darwin x86_64-apple-darwin
-      - name: Configure and build obs/ (universal)
+          rustup target add aarch64-apple-darwin
+      - name: Configure and build obs/
         working-directory: obs
         run: |
           set -o pipefail
@@ -532,14 +514,14 @@ jobs:
         working-directory: obs/build_macos/rundir/obs-dstreamy.plugin/Contents
         run: |
           set -euo pipefail
-          test "$(lipo -archs MacOS/obs-dstreamy)" = "x86_64 arm64"
-          test "$(lipo -archs MacOS/obs-dstreamy-ui.dylib)" = "x86_64 arm64"
+          "$GITHUB_WORKSPACE/scripts/check-arm64.sh" MacOS/obs-dstreamy
+          "$GITHUB_WORKSPACE/scripts/check-arm64.sh" MacOS/obs-dstreamy-ui.dylib
           test -f Info.plist
           cp "$GITHUB_WORKSPACE/LICENSE" Resources/LICENSE
           grep -q "Tabler Icons" Resources/THIRD_PARTY_NOTICES.txt
           python3 "$GITHUB_WORKSPACE/scripts/third-party-notices.py" \
             --manifest "$GITHUB_WORKSPACE/rust/crates/dstreamy-obs/Cargo.toml" --package dstreamy-obs \
-            --target aarch64-apple-darwin --target x86_64-apple-darwin \
+            --target aarch64-apple-darwin \
             --append "Resources/THIRD_PARTY_NOTICES.txt" --output Resources/THIRD_PARTY_NOTICES.txt
           cmake -DTEST_HOOKS=OFF -DLIBRARY=MacOS/obs-dstreamy -P "$GITHUB_WORKSPACE/obs/cmake/common/check_test_hooks.cmake"
       - name: Import the Developer ID certificate

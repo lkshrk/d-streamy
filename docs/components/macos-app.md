@@ -47,8 +47,8 @@ flowchart LR
 | `App/Assets.xcassets` | App icon. |
 | `AppTests/` | XCTest suite (see Testing). |
 | `scripts/build.sh` | Builds and assembles `bin/D-Streamy.app`; dev signing. |
-| `scripts/release.sh` | Universal build with Developer ID signing and hardened runtime. |
-| `scripts/check-universal.sh` | Fails unless a binary has both `arm64` and `x86_64` slices. |
+| `scripts/release.sh` | Release build with Developer ID signing and hardened runtime. |
+| `scripts/check-arm64.sh` | Fails unless a binary holds exactly an `arm64` slice. |
 | `Casks/d-streamy.rb` | Homebrew cask template. |
 
 ## Protocol 1
@@ -173,14 +173,14 @@ bash scripts/build.sh
 
 `scripts/build.sh`:
 
-1. `swift build -c release` (with `--arch arm64 --arch x86_64` when `UNIVERSAL=1`).
+1. `swift build -c release` for the build machine.
 2. `cargo build --release --locked -p dstreamy-cli` in `rust/`, unless `DSTREAMY_DAEMON` points at a prebuilt binary.
 3. Assembles `bin/D-Streamy.app`: app binary and `dstreamy` in `Contents/MacOS/`, `LICENSE` and a generated `THIRD_PARTY_NOTICES.txt` (`scripts/third-party-notices.py`) in `Contents/Resources/`, the compiled asset catalog, and `Info.plist` (bundle id `me.harke.d-streamy`, version from `VERSION`, default `0.0.0`).
 4. Signs `dstreamy` (identifier `me.harke.d-streamy.dstreamy`), then the app, with `CODESIGN_IDENTITY` or the default Apple Development identity. `SKIP_SIGN=1` skips signing.
 
 ### Release build
 
-`scripts/release.sh` needs `DSTREAMY_DAEMON` set to a universal `dstreamy` (checked with `scripts/check-universal.sh`). It runs `build.sh` with `UNIVERSAL=1 SKIP_SIGN=1`, then signs inside-out:
+`scripts/release.sh` needs `DSTREAMY_DAEMON` set to an arm64 `dstreamy` (checked with `scripts/check-arm64.sh`). It runs `build.sh` with `SKIP_SIGN=1`, then signs inside-out:
 
 1. The nested `dstreamy` with hardened runtime (`--options runtime`) and a secure timestamp.
 2. The app last, with the entitlements above, hardened runtime and timestamp.
@@ -193,9 +193,9 @@ bash scripts/build.sh
 The `app` job in `.github/workflows/release.yml` runs on `xcode-27` with Xcode 27.1:
 
 1. Refuses a bundled daemon that pulls in `test-hooks`, `test-rtp-start`, `test-support`, `test-pattern` or `openh264` (`cargo tree` per target).
-2. Builds `dstreamy` for `aarch64-apple-darwin` and `x86_64-apple-darwin` with `MACOSX_DEPLOYMENT_TARGET=14.0`, merges them with `lipo`, checks with `check-universal.sh`, and runs both slices (x86_64 under Rosetta) to check that both report `dstreamy <version>`.
+2. Builds `dstreamy` for `aarch64-apple-darwin` with `MACOSX_DEPLOYMENT_TARGET=14.0`, checks it with `check-arm64.sh`, and runs it to check that it reports `dstreamy <version>`.
 3. With signing secrets: imports the Developer ID certificate, runs `scripts/release.sh`, zips the app, notarizes it with `notarytool` (`.github/actions/macos-notarize`) and staples it. Without secrets it builds unsigned, and a publishing run fails.
-4. Packages `D-Streamy-<version>-macos-universal.zip` with a `.sha256`.
+4. Packages `D-Streamy-<version>-macos-arm64.zip` with a `.sha256`.
 
 The `release` job uploads the zip to the GitHub release, attests its provenance, fills the cask's `version` and `sha256` from the checksum (`scripts/fill-cask.sh`) and pushes it to the `lkshrk/homebrew-tap` repository.
 
