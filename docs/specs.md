@@ -97,7 +97,7 @@ The pins have no "Used by" column: every table below is implemented against them
 | Audio packets from `ffmpeg_opus` always have `keyframe = true` | `plugins/obs-ffmpeg/obs-ffmpeg-audio-encoders.c:394` | producer flag rule |
 | Plugin install paths and `OBS_PLUGINS_PATH` / `OBS_PLUGINS_DATA_PATH` | `frontend/widgets/OBSBasic.cpp:120-180`, `libobs/obs-nix.c:52-62` | packaging, tests |
 | Flatpak OBS cannot reach `$XDG_RUNTIME_DIR/dstreamy/` by default: `--filesystem=host` excludes `/run`, and only `pipewire-0` is shared | `build-aux/com.obsproject.Studio.json` at the OBS tag; Flatpak 1.16.1 `flatpak-run(1)` "--filesystem" | Flatpak support (not supported in the first release) |
-| Build presets: `ubuntu-ci` (Ninja), `macos-ci` (Xcode), `windows-ci-x64` (Visual Studio 18 2026) | `CMakePresets.json`, `.github/workflows/build-project.yaml` | CI |
+| Build presets: `ubuntu-ci` (Ninja), `macos-ci` (Xcode), `windows-ci-x64` (Visual Studio) | `CMakePresets.json`, `.github/workflows/build-project.yaml` | CI |
 | libobs runs headless on the CI runners: Linux OpenGL/EGL on Mesa llvmpipe under `xvfb-run` (`obs_startup` needs an X display for hotkeys), macOS OpenGL or Metal software rendering, Windows D3D11 on WARP | measured: headless spike, CI run `lkshrk/d-streamy` 39995038738 at `4e88736`; Linux also by `obs-harness`, CI run 40028252651 | harness, UI tests |
 | A non-Qt host must allow-list modules (`obs_add_safe_module`); frontend plugins such as obs-websocket abort without a Qt application | measured, same run | harness |
 | Shutdown needs `obs_source_remove` on every source and a drained destroy queue before `obs_shutdown`, or macOS crashes | measured, same run | harness |

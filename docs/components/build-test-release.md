@@ -48,7 +48,7 @@ Toolchain pins:
 | Linux, `browser-login` | also `libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev`; `xvfb` for the smoke test | `rust-ci.yml` (`browser-login-linux`) |
 | Linux, plugin | an OBS 32.2.2 install prefix, CMake, Ninja, Qt 6 and the OBS build dependencies listed in `obs-ci.yml`; `xvfb` for tests | `obs-ci.yml` |
 | macOS | Xcode 27.1 and rustup | `README.md`, all macOS jobs |
-| Windows | rustup; the plugin needs Visual Studio 2026 (preset generator `Visual Studio 18 2026`) and LLVM's `libclang.dll` for bindgen | `obs/CMakePresets.json`, `obs-ci.yml` (`obs-windows`) |
+| Windows | rustup; the plugin needs Visual Studio 2026 or newer (the Windows presets name no generator, so CMake uses the newest installed Visual Studio) and LLVM's `libclang.dll` for bindgen | `obs/CMakePresets.json`, `obs-ci.yml` (`obs-windows`) |
 
 Opus is encoded by `unsafe-libopus`, so no libopus package is needed (`README.md`).
 
@@ -72,8 +72,8 @@ The plugin, from `obs/`. Presets in `obs/CMakePresets.json`:
 |---|---|---|---|
 | `ubuntu-x86_64` / `ubuntu-ci-x86_64` | Linux | `build_x86_64` | Ninja |
 | `macos` / `macos-ci` | macOS (arm64) | `build_macos` | Xcode |
-| `windows-x64` / `windows-ci-x64` | Windows | `build_x64` | Visual Studio 18 2026 |
-| `windows-arm64` / `windows-ci-arm64` | Windows on Arm | `build_arm64` | Visual Studio 18 2026 |
+| `windows-x64` / `windows-ci-x64` | Windows | `build_x64` | newest installed Visual Studio |
+| `windows-arm64` / `windows-ci-arm64` | Windows on Arm | `build_arm64` | newest installed Visual Studio |
 
 Test presets exist only for `ubuntu-x86_64` and `ubuntu-ci-x86_64`. CI uses the `-ci` presets. Release builds use the plain ones.
 

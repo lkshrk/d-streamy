@@ -288,7 +288,7 @@ The plugin builds only through the CMake presets in `obs/`. A build needs cargo,
 |---|---|---|
 | Linux | `cmake --preset ubuntu-x86_64` then `cmake --build --preset ubuntu-x86_64` | Ninja |
 | macOS | `cmake --preset macos` then `cmake --build --preset macos` | Xcode, arm64 |
-| Windows | `cmake --preset windows-x64` then `cmake --build --preset windows-x64` (`windows-arm64` on Windows on Arm) | Visual Studio 18 2026 |
+| Windows | `cmake --preset windows-x64` then `cmake --build --preset windows-x64` (`windows-arm64` on Windows on Arm) | Visual Studio 2026 or newer |
 
 The `*-ci` presets (`ubuntu-ci-x86_64`, `macos-ci`, `windows-ci-x64`) are what CI uses. Only the Ubuntu presets have test presets. Point `CMAKE_PREFIX_PATH` at the OBS prefix. CMake options:
 

@@ -61,7 +61,6 @@
         "lhs": "${hostSystemName}",
         "rhs": "Windows"
       },
-      "generator": "Visual Studio 18 2026",
       "architecture": "x64,version=10.0.26100.0",
       "warnings": {
         "dev": true,
@@ -92,7 +91,6 @@
         "lhs": "${hostSystemName}",
         "rhs": "Windows"
       },
-      "generator": "Visual Studio 18 2026",
       "architecture": "ARM64,version=10.0.26100.0",
       "warnings": {
         "dev": true,
