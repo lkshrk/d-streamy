@@ -142,7 +142,7 @@ def main() -> int:
         out.append("OpenH264 (BSD-2-Clause) is compiled from source by openh264-sys2.\n")
     if "discord-stream-rs" in names:
         out.append("discord-stream-rs is D-Streamy's fork of Tky567's MIT-licensed crate;\n"
-                   "rust/vendor/discord-stream-rs/VENDOR.md lists the local changes.\n")
+                   "rust/crates/discord-stream-rs/PROVENANCE.md lists the local changes.\n")
     for key in sorted(users, key=lambda k: users[k][0]):
         out.append("=" * 78 + "\n" + "\n".join(users[key]) + "\n" + "=" * 78 + "\n\n" + texts[key] + "\n")
     out.extend(additions)

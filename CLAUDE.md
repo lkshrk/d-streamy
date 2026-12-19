@@ -4,7 +4,7 @@ One binary, `dstreamy`, streams a window, a display or OBS's output to Discord G
 
 ## Build units
 
-- `rust/`: the Cargo workspace. `dstreamy-cli` builds `dstreamy` (CLI, TUI, `daemon`, `serve`, `service`); `dstreamy-core`, `dstreamy-media`, `dstreamy-discord`, `dstreamy-ipc`, the two capture crates, `dstreamy-mock-discord`, `dstreamy-test-producer` and `dstreamy-obs-producer` (the plugin's libobs-free half) are libraries. `rust/vendor/` holds the vendored Discord transport.
+- `rust/`: the Cargo workspace. `dstreamy-cli` builds `dstreamy` (CLI, TUI, `daemon`, `serve`, `service`); `dstreamy-core`, `dstreamy-media`, `dstreamy-discord`, `dstreamy-ipc`, the two capture crates, `dstreamy-mock-discord`, `dstreamy-test-producer` and `dstreamy-obs-producer` (the plugin's libobs-free half) are libraries. `discord-stream-rs` is the Discord voice and Go Live transport, our fork of an inactive upstream crate (ADR 0012); `rust/vendor/` holds the patched `webrtc` (ADR 0002).
 - `rust/crates/dstreamy-obs` with `dstreamy-obs-sys`: the OBS plugin, its own workspace because it links libobs. Built only through `obs/`; `cargo test --workspace` in `rust/` never touches it.
 - `obs/`: the obs-plugintemplate CMake project (presets in `CMakePresets.json`), the Qt panel in `obs/ui/`, the headless harness in `obs/harness/` and recorded traces in `obs/tests/traces/`. OBS 32.2.2 is the build baseline (`obs/buildspec.json`); Linux plugin CI also defines a 33.0.1 compatibility job. macOS and Windows use the baseline.
 - `App/`: the SwiftUI menu bar app, a frontend over `dstreamy daemon` (ADR 0003).

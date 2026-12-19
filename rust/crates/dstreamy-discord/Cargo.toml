@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-discord-stream-rs = { path = "../../vendor/discord-stream-rs", default-features = false }
+discord-stream-rs = { path = "../discord-stream-rs", default-features = false }
 dstreamy-core = { path = "../dstreamy-core" }
 dstreamy-media = { path = "../dstreamy-media" }
 base64 = "0.23"

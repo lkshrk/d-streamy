@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "vendor/discord-stream-rs"]
+members = ["crates/*"]
 exclude = ["fuzz", "vendor/webrtc", "crates/dstreamy-obs", "crates/dstreamy-obs-sys"]
 
 [workspace.package]

@@ -2,7 +2,7 @@
 
 ## Overview
 
-`rust/crates/dstreamy-discord` is the Discord side of D-Streamy. It holds the user-account main gateway client, joins a voice channel, creates Go Live on it and moves a source's encoded frames to Discord as RTP. A `Session` supervises one Go Live run from `start` to `stopped`: it reconnects, follows voice-channel moves, reports health and end-to-end encryption, and stops with a reason. The voice gateway, WebRTC, DAVE and RTP packetizing come from the vendored transport `rust/vendor/discord-stream-rs`, which sits on the vendored `rust/vendor/webrtc` (ADR 0001, ADR 0002). `dstreamy-cli` drives it from `stream`, `tui`, `daemon` and `serve` (`rust/crates/dstreamy-cli/src/session.rs`, `src/stream.rs`, `src/tui/mod.rs`, `src/engine.rs`).
+`rust/crates/dstreamy-discord` is the Discord side of D-Streamy. It holds the user-account main gateway client, joins a voice channel, creates Go Live on it and moves a source's encoded frames to Discord as RTP. A `Session` supervises one Go Live run from `start` to `stopped`: it reconnects, follows voice-channel moves, reports health and end-to-end encryption, and stops with a reason. The voice gateway, WebRTC, DAVE and RTP packetizing come from the vendored transport `rust/crates/discord-stream-rs`, which sits on the vendored `rust/vendor/webrtc` (ADR 0001, ADR 0002). `dstreamy-cli` drives it from `stream`, `tui`, `daemon` and `serve` (`rust/crates/dstreamy-cli/src/session.rs`, `src/stream.rs`, `src/tui/mod.rs`, `src/engine.rs`).
 
 ## Responsibilities
 
@@ -57,10 +57,10 @@ flowchart LR
 | `rust/crates/dstreamy-discord/src/gateway/event.rs` | `GatewayEvent`, `Dispatch`, `VoiceState`, `CurrentUser` |
 | `rust/crates/dstreamy-discord/src/gateway/inflate.rs` | zlib-stream decompression, 64 MiB message cap |
 | `rust/crates/dstreamy-discord/src/remote_auth.rs` | QR login over the remote-auth gateway |
-| `rust/vendor/discord-stream-rs/src/gateway/streamer.rs` | `Streamer`: voice and stream connection setup, main-gateway ops |
-| `rust/vendor/discord-stream-rs/src/voice/connection.rs` | Voice WebSocket, `MediaConnection`, `VoiceEvent`, DAVE transitions |
-| `rust/vendor/discord-stream-rs/src/voice/webrtc.rs` | WebRTC peer, video pacer, Discord SSRCs through `preferred_ssrc` |
-| `rust/vendor/discord-stream-rs/src/dave.rs` | `DaveHandler` over `davey`: MLS session, encrypt, `require_e2ee` |
+| `rust/crates/discord-stream-rs/src/gateway/streamer.rs` | `Streamer`: voice and stream connection setup, main-gateway ops |
+| `rust/crates/discord-stream-rs/src/voice/connection.rs` | Voice WebSocket, `MediaConnection`, `VoiceEvent`, DAVE transitions |
+| `rust/crates/discord-stream-rs/src/voice/webrtc.rs` | WebRTC peer, video pacer, Discord SSRCs through `preferred_ssrc` |
+| `rust/crates/discord-stream-rs/src/dave.rs` | `DaveHandler` over `davey`: MLS session, encrypt, `require_e2ee` |
 
 ## How it works
 
@@ -163,7 +163,7 @@ These limits sit behind the producer-side queues of [ADR 0009](../adr/0009-bound
 ### End-to-end encryption (DAVE)
 
 - `E2ee` is `Unknown` (no stream connection yet), `Encrypted` (DAVE ready) or `Unencrypted` (protocol 0, or the MLS group never came up). `e2ee_of` derives it from `MediaConnection::dave_ready` and `dave_protocol_version` (`stream/mod.rs`).
-- The voice IDENTIFY advertises `max_dave_protocol_version` (`vendor/discord-stream-rs/src/voice/connection.rs`).
+- The voice IDENTIFY advertises `max_dave_protocol_version` (`crates/discord-stream-rs/src/voice/connection.rs`).
 - The transport follows DAVE prepare and execute transitions. A transition to version 0 is a downgrade; a later transition back is an upgrade (`execute_pending_transition`).
 - The session sends `SessionEvent::E2ee` when a stream connection comes up and on every health tick where the state changed. It logs a warning for any state other than `Encrypted`.
 - With `require_e2ee`, `DaveHandler::encrypt` refuses to send while DAVE is not ready and records the protocol version. The next health tick sees `e2ee_unavailable()` and stops the session with `StopReason::E2eeUnavailable` before any unencrypted media leaves.
@@ -257,7 +257,7 @@ Exported from `rust/crates/dstreamy-discord/src/lib.rs`:
 - `SessionOptions { stream, backoff, stable_streaming, health_interval, health_history }` and `StreamOptions { capture, step_timeout, peer_connect_timeout, source_start_timeout, dave_timeout, max_queued_video, max_queued_audio, require_e2ee }`.
 - `start_stream(...) -> StreamHandle`: a single connect without supervision; `StreamHandle` has `stats`, `update_video`, `request_keyframe`, `stop` and `stop_and_take_source`.
 - `remote_auth::login(progress)`: the QR login flow.
-- `transport`: the vendored `discord_stream_rs`, re-exported.
+- `transport`: `discord_stream_rs`, re-exported.
 
 `SessionState`, `StopReason`, `SessionEvent`, `HealthSnapshot`, `StreamStats` and `E2ee` serialize with snake_case tags; `dstreamy-cli` forwards them to its clients.
 
@@ -277,11 +277,11 @@ Unit tests in `session.rs`, `stream/pump.rs`, `stream/queue.rs`, `stream/timebas
 
 ## Related decisions
 
-- [ADR 0001: Rust rewrite](../adr/0001-rust-rewrite.md): vendored `discord-stream-rs`, own gateway client, mock-based verification.
+- [ADR 0001: Rust rewrite](../adr/0001-rust-rewrite.md): `discord-stream-rs` (vendored then, a workspace crate since ADR 0012), own gateway client, mock-based verification.
 - [ADR 0002: vendored webrtc for Discord SSRCs](../adr/0002-vendor-webrtc-for-discord-ssrcs.md).
 - [ADR 0004: persistent service and external producers](../adr/0004-persistent-service-and-external-producers.md): the service that runs sessions for producers.
 - [ADR 0005: multiple accounts](../adr/0005-multiple-accounts.md): the session lock is per account; the same account streaming twice ends the first with `VoiceTakenOver`.
 - [ADR 0009: bounded queues](../adr/0009-bounded-queues.md).
 - [ADR 0011: crypto advisory exceptions](../adr/0011-crypto-advisory-exceptions.md): DAVE crypto and the RSA in QR login.
 - [docs/specs.md](../specs.md): Discord protocol pins and local policies.
-- [rust/vendor/README.md](../../rust/vendor/README.md) and [discord-stream-rs/VENDOR.md](../../rust/vendor/discord-stream-rs/VENDOR.md): vendored crate provenance and local changes.
+- [discord-stream-rs/PROVENANCE.md](../../rust/crates/discord-stream-rs/PROVENANCE.md): where the crate comes from and its changes since the import.

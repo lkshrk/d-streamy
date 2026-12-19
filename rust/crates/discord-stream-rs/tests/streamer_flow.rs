@@ -35,7 +35,7 @@ async fn accept_with_heartbeat(listener: &TcpListener, interval_ms: u64) -> Ws {
 }
 
 async fn send(ws: &mut Ws, v: Value) {
-    ws.send(Message::Text(v.to_string())).await.unwrap();
+    ws.send(Message::Text(v.to_string().into())).await.unwrap();
 }
 
 /// Next JSON message with opcode `op`; other messages are skipped.
