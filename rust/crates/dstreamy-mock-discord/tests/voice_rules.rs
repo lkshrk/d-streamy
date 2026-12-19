@@ -33,7 +33,9 @@ async fn voice(mock: &MockDiscord) -> (GatewayDriver, Ws, Value) {
         "server_id": MOCK_GUILD_ID, "user_id": MOCK_USER_ID, "session_id": session_id,
         "token": server["token"], "max_dave_protocol_version": 0,
     } });
-    ws.send(Message::Text(identify.to_string())).await.unwrap();
+    ws.send(Message::Text(identify.to_string().into()))
+        .await
+        .unwrap();
     let ready = next_op(&mut ws).await;
     assert_eq!(ready["op"], vo::OP_READY);
     (driver, ws, ready["d"].clone())
@@ -48,7 +50,9 @@ async fn next_op(ws: &mut Ws) -> Value {
 
 async fn send(ws: &mut Ws, op: u8, d: Value) {
     let msg = json!({ "op": op, "d": d });
-    ws.send(Message::Text(msg.to_string())).await.unwrap();
+    ws.send(Message::Text(msg.to_string().into()))
+        .await
+        .unwrap();
 }
 
 async fn close_code(ws: &mut Ws) -> Option<u16> {

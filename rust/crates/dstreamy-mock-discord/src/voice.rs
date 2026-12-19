@@ -175,7 +175,11 @@ async fn handle(shared: Arc<Shared>, tcp: TcpStream) {
         "op": OP_HELLO,
         "d": { "heartbeat_interval": shared.config.voice_heartbeat_interval_ms, "v": 8 },
     });
-    if ws.send(Message::Text(hello.to_string())).await.is_err() {
+    if ws
+        .send(Message::Text(hello.to_string().into()))
+        .await
+        .is_err()
+    {
         return;
     }
     let conn = match open(&shared, &mut ws).await {
@@ -369,7 +373,7 @@ async fn run(
             },
             ctl = rx.recv() => match ctl {
                 Some(Control::Send(text)) => {
-                    if ws.send(Message::Text(text)).await.is_err() {
+                    if ws.send(Message::Text(text.into())).await.is_err() {
                         return;
                     }
                 }
@@ -688,7 +692,7 @@ async fn on_binary(conn: &SharedConn, ws: &mut Ws, op: u8, payload: &[u8]) {
 async fn send_json(ws: &mut Ws, c: &mut VoiceConn, op: u8, d: Value) {
     c.seq = c.seq.wrapping_add(1);
     let msg = json!({ "op": op, "seq": c.seq, "d": d });
-    let _ = ws.send(Message::Text(msg.to_string())).await;
+    let _ = ws.send(Message::Text(msg.to_string().into())).await;
 }
 
 async fn send_binary(ws: &mut Ws, c: &mut VoiceConn, op: u8, payload: &[u8]) {
@@ -696,7 +700,7 @@ async fn send_binary(ws: &mut Ws, c: &mut VoiceConn, op: u8, payload: &[u8]) {
     let mut frame = c.seq.to_be_bytes().to_vec();
     frame.push(op);
     frame.extend_from_slice(payload);
-    let _ = ws.send(Message::Binary(frame)).await;
+    let _ = ws.send(Message::Binary(frame.into())).await;
 }
 
 #[cfg(test)]

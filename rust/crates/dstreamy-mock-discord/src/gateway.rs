@@ -108,8 +108,8 @@ async fn run(
             ctl = rx.recv() => match ctl {
                 Some(Control::Send(text)) => {
                     let msg = match compress.as_mut() {
-                        Some(c) => Message::Binary(zlib_sync_flush(c, text.as_bytes())),
-                        None => Message::Text(text),
+                        Some(c) => Message::Binary(zlib_sync_flush(c, text.as_bytes()).into()),
+                        None => Message::Text(text.into()),
                     };
                     if ws.send(msg).await.is_err() {
                         return;

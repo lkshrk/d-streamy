@@ -89,8 +89,8 @@ impl Conn {
     pub async fn send(&mut self, packet: Value) {
         let text = packet.to_string();
         let msg = match self.compress.as_mut() {
-            Some(c) => Message::Binary(zlib(c, text.as_bytes())),
-            None => Message::Text(text),
+            Some(c) => Message::Binary(zlib(c, text.as_bytes()).into()),
+            None => Message::Text(text.into()),
         };
         self.ws.send(msg).await.unwrap();
     }
