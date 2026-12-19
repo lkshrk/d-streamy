@@ -55,10 +55,10 @@ fn install_dir() -> Option<PathBuf> {
 }
 
 fn plugin_root(dir: &Path) -> PathBuf {
-    if dir.ends_with(Path::new("bin").join("64bit")) {
-        if let Some(root) = dir.parent().and_then(Path::parent) {
-            return root.to_path_buf();
-        }
+    if dir.ends_with(Path::new("bin").join("64bit"))
+        && let Some(root) = dir.parent().and_then(Path::parent)
+    {
+        return root.to_path_buf();
     }
     dir.to_path_buf()
 }
