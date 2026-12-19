@@ -278,6 +278,12 @@ Triggers and filters:
 - `fuzz.yml`: push to `main`, pull requests to `main`, nightly at 03:17 UTC, dispatch with a `seconds` input.
 - `obs-ci.yml`: push to `main` and `ci/obs-**`, and pull requests to `main`, only when these paths change: `obs/**`, `rust/crates/**`, `rust/vendor/**`, `rust/Cargo.toml`, `rust/Cargo.lock`, `rust/rust-toolchain.toml`, the workflow itself, `.github/actions/obs-prefix-*/**`, `.github/actions/apt-archives-save/**`, `.github/scripts/obs-*.sh` and `.github/scripts/apt-install.sh`.
 
+On pull requests, a `changes` job in `ci.yml`, `rust-ci.yml` and `fuzz.yml` lists the changed files with `.github/scripts/changed-paths.sh`, and the other jobs run only when their inputs changed. A skipped job counts as passed for the `main` ruleset's required checks. Pushes, dispatches and the nightly fuzz run every job, and if `changes` fails, every job runs.
+
+- `rust-ci.yml`: every job but `release-scripts` needs a change to `rust/**`, `obs/tests/**`, the workflow, `.github/scripts/apt-install.sh`, `.github/scripts/changed-paths.sh` or `.github/actions/apt-archives-save/**`. `release-scripts` always runs. The two Linux jobs are separate jobs, not a matrix, because a skipped matrix job reports under its unexpanded name.
+- `ci.yml`: `build-test` needs a change to `App/**`, `AppTests/**`, `Package.swift`, `Package.resolved`, `rust/**`, the workflow or `.github/scripts/changed-paths.sh`.
+- `fuzz.yml`: `rust-fuzz` needs a change to `rust/**`, the workflow or `.github/scripts/changed-paths.sh`.
+
 A newer run on the same ref cancels an older one, except on `main`, where each commit gets its own concurrency group, so a later push neither cancels nor replaces a queued run. The release gate needs the tagged commit's runs to finish, so tag releases on `main`.
 
 OBS prefixes: every OBS job restores a pinned OBS build with `.github/actions/obs-prefix-fetch`, first from a recent default-branch run's artifact, then from the Actions cache. It builds OBS only on a miss. Pushes and dispatches on the default branch publish the prefixes again with `obs-prefix-publish`. `OBS_BUILD_REV` in the cache key forces a rebuild.

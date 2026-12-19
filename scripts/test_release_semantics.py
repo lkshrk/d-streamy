@@ -402,7 +402,9 @@ class WorkflowTests(unittest.TestCase):
                 if "xcode-27" not in job:
                     continue
                 with self.subTest(workflow=path.name, job=job.split(":", 1)[0].strip()):
-                    self.assertRegex(job, r"^  [a-z][a-z-]*:\n    runs-on: xcode-27\n    " + re.escape(self.FORK_GUARD))
+                    guard = re.escape(self.FORK_GUARD.removeprefix("if: "))
+                    gated = r"\$\{\{ !cancelled\(\) && needs\.changes\.outputs\.[a-z]+ != 'false' && \(" + guard + r"\) \}\}"
+                    self.assertRegex(job, r"^  [a-z][a-z-]*:\n(    needs: changes\n)?    runs-on: xcode-27\n    if: (" + guard + "|" + gated + r")\n")
 
 
 class TagReleaseTests(unittest.TestCase):

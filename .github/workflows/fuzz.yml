@@ -22,7 +22,27 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  changes:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      rust: ${{ steps.paths.outputs.rust }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - id: paths
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/changed-paths.sh "rust=rust/*,.github/workflows/fuzz.yml,.github/scripts/changed-paths.sh"
+
   rust-fuzz:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     defaults:
