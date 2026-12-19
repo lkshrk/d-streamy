@@ -310,7 +310,8 @@ class WorkflowTests(unittest.TestCase):
         plugin = ["obs-dstreamy.dll", "dstreamy-ui/obs-dstreamy-ui.dll", "dstreamy-ui/THIRD_PARTY_NOTICES.txt"]
         if plugin_exe:
             plugin.append("dstreamy.exe")
-        archive(f"obs-dstreamy-{version}-windows-x64.zip", [f"obs-dstreamy/bin/64bit/{e}" for e in plugin])
+        for arch in ("x64", "arm64"):
+            archive(f"obs-dstreamy-{version}-windows-{arch}.zip", [f"obs-dstreamy/bin/64bit/{e}" for e in plugin])
         return subprocess.run([str(ROOT / "scripts/check-release-assets.sh"), version, str(dist)],
                               text=True, capture_output=True)
 
@@ -345,7 +346,7 @@ class WorkflowTests(unittest.TestCase):
         glob = "*-0.1.0-*"
         self.assertFalse(fnmatch.fnmatch("arch-packages", glob))
         for name in ("dstreamy-0.1.0-x86_64-unknown-linux-gnu", "D-Streamy-0.1.0-macos-arm64",
-                     "obs-dstreamy-0.1.0-windows-x64"):
+                     "obs-dstreamy-0.1.0-windows-x64", "obs-dstreamy-0.1.0-windows-arm64"):
             self.assertTrue(fnmatch.fnmatch(name, glob), name)
         release = job_section("release")
         self.assertIn('gh release upload "$TAG" dist/*.tar.gz dist/*.zip dist/*.sha256 --clobber', release)
@@ -359,7 +360,10 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("- target: aarch64-pc-windows-msvc", cli)
         section = re.split(r"\n  [a-z-]+:\n", source.split("\n  obs-windows:\n", 1)[1], maxsplit=1)[0]
         self.assertRegex(section, r"needs: \[[^\]]*\bcli\b")
-        self.assertIn("name: dstreamy-${{ needs.version.outputs.version }}-x86_64-pc-windows-msvc", section)
+        self.assertIn("name: dstreamy-${{ needs.version.outputs.version }}-${{ matrix.target }}", section)
+        for arch, target in (("x64", "x86_64-pc-windows-msvc"), ("arm64", "aarch64-pc-windows-msvc")):
+            self.assertRegex(section, rf"- arch: {arch}\n\s+os: [\w-]+\n\s+target: {target}\n")
+        self.assertIn("PACKAGE: obs-dstreamy-${{ needs.version.outputs.version }}-windows-${{ matrix.arch }}", section)
         self.assertIn('sha256sum -c "$ARCHIVE.zip.sha256"', section)
         self.assertIn('--append "$(cygpath -u "$RUNNER_TEMP")/cli/out/THIRD_PARTY_NOTICES.txt"', section)
 
@@ -368,7 +372,7 @@ class WorkflowTests(unittest.TestCase):
         for platform, target, destination in (
             ("linux", "x86_64-unknown-linux-gnu", '$plugins/dstreamy-ui/THIRD_PARTY_NOTICES.txt'),
             ("macos", "aarch64-apple-darwin", 'Resources/THIRD_PARTY_NOTICES.txt'),
-            ("windows", "x86_64-pc-windows-msvc", '$bin/dstreamy-ui/THIRD_PARTY_NOTICES.txt')):
+            ("windows", "${{ matrix.target }}", '$bin/dstreamy-ui/THIRD_PARTY_NOTICES.txt')):
             section = re.split(r"\n  [a-z-]+:\n", source.split(f"\n  obs-{platform}:\n", 1)[1], maxsplit=1)[0]
             with self.subTest(platform=platform):
                 self.assertIn("third-party-notices.py", section)

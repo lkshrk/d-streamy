@@ -35,6 +35,7 @@ No release of this version has been published yet. Until then, [build from sourc
 | `obs-dstreamy-<version>-linux-x86_64.tar.gz` | The OBS plugin for Linux |
 | `obs-dstreamy-<version>-macos-arm64.zip` | The OBS plugin for macOS (Apple Silicon) |
 | `obs-dstreamy-<version>-windows-x64.zip` | The OBS plugin for Windows x64, with `dstreamy.exe` |
+| `obs-dstreamy-<version>-windows-arm64.zip` | The OBS plugin for OBS's native Windows on Arm build, with `dstreamy.exe` |
 | `D-Streamy-<version>-macos-arm64.zip` | The macOS menu bar app (Apple Silicon) |
 
 On macOS, Homebrew installs the CLI and the app from the `lkshrk/tap` tap: `brew install lkshrk/tap/dstreamy` and `brew install --cask lkshrk/tap/d-streamy`. On Arch Linux, use the [pacman repository](#pacman).

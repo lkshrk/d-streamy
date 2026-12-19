@@ -558,7 +558,20 @@ jobs:
           path: ${{ runner.temp }}/obs-logs
 
   obs-windows:
-    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            os: windows-2025
+            vc-tools: x86.x64
+            dumpbin-host: Hostx64\x64
+          - arch: arm64
+            os: windows-11-arm
+            vc-tools: ARM64
+            dumpbin-host: HostARM64\arm64
+    name: obs-windows (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 180
     defaults:
       run:
@@ -582,7 +595,7 @@ jobs:
         id: obs
         uses: ./.github/actions/obs-prefix-fetch
         with:
-          key: obs-${{ env.OBS_TAG }}-windows-2025-x64-r${{ env.OBS_BUILD_REV }}
+          key: obs-${{ env.OBS_TAG }}-${{ matrix.os }}-${{ matrix.arch }}-r${{ env.OBS_BUILD_REV }}
           path: ${{ runner.temp }}\obs-prefix
 
       - name: Build OBS ${{ env.OBS_TAG }}
@@ -595,11 +608,11 @@ jobs:
             https://github.com/obsproject/obs-studio.git "$env:RUNNER_TEMP\obs-src"
           Set-Location "$env:RUNNER_TEMP\obs-src"
           if ((git rev-parse HEAD) -ne $env:OBS_COMMIT) { throw "unexpected OBS commit" }
-          cmake --preset windows-x64 `
+          cmake --preset windows-${{ matrix.arch }} `
             -DCMAKE_COMPILE_WARNING_AS_ERROR=OFF `
             -DENABLE_BROWSER=OFF -DENABLE_SCRIPTING=OFF -DENABLE_VIRTUALCAM=OFF -DENABLE_AJA=OFF
-          cmake --build --preset windows-x64 --parallel -- /consoleLoggerParameters:Summary /noLogo /verbosity:minimal
-          cmake --install build_x64 --config RelWithDebInfo --prefix $env:OBS_PREFIX
+          cmake --build --preset windows-${{ matrix.arch }} --parallel -- /consoleLoggerParameters:Summary /noLogo /verbosity:minimal
+          cmake --install build_${{ matrix.arch }} --config RelWithDebInfo --prefix $env:OBS_PREFIX
           $secs = [int]((Get-Date) - $start).TotalSeconds
           "OBS build took $secs s" | Tee-Object -FilePath "$env:OBS_PREFIX\build-time.txt"
 
@@ -608,13 +621,13 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}\obs-prefix
-          key: obs-${{ env.OBS_TAG }}-windows-2025-x64-r${{ env.OBS_BUILD_REV }}
+          key: obs-${{ env.OBS_TAG }}-${{ matrix.os }}-${{ matrix.arch }}-r${{ env.OBS_BUILD_REV }}
 
       - name: Publish OBS build
         if: env.PUBLISH_OBS_PREFIX == 'true'
         uses: ./.github/actions/obs-prefix-publish
         with:
-          key: obs-${{ env.OBS_TAG }}-windows-2025-x64-r${{ env.OBS_BUILD_REV }}
+          key: obs-${{ env.OBS_TAG }}-${{ matrix.os }}-${{ matrix.arch }}-r${{ env.OBS_BUILD_REV }}
           path: ${{ runner.temp }}\obs-prefix
 
       - name: Install Rust toolchain from rust-toolchain.toml
@@ -632,15 +645,15 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           Get-Content "$env:OBS_PREFIX\build-time.txt" -ErrorAction SilentlyContinue
-          cmake --preset windows-ci-x64 -DDSTREAMY_PLUGIN_TEST_HOOKS=ON
-          cmake --build --preset windows-ci-x64 -- /consoleLoggerParameters:Summary /noLogo /verbosity:minimal
+          cmake --preset windows-ci-${{ matrix.arch }} -DDSTREAMY_PLUGIN_TEST_HOOKS=ON
+          cmake --build --preset windows-ci-${{ matrix.arch }} -- /consoleLoggerParameters:Summary /noLogo /verbosity:minimal
 
       - name: Plugin crate gates
         working-directory: rust/crates/dstreamy-obs
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          $env:DSTREAMY_OBS_CONFIG = "$env:GITHUB_WORKSPACE\obs\build_x64\obs-config-RelWithDebInfo.txt"
+          $env:DSTREAMY_OBS_CONFIG = "$env:GITHUB_WORKSPACE\obs\build_${{ matrix.arch }}\obs-config-RelWithDebInfo.txt"
           cargo fmt --all --check
           cargo clippy --workspace --all-targets --locked -- -D warnings
           cargo clippy --workspace --all-targets --locked --features test-hooks -- -D warnings
@@ -653,10 +666,10 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          if (-not $vs) { throw "no Visual Studio with the x64 VC tools" }
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.${{ matrix.vc-tools }} -property installationPath
+          if (-not $vs) { throw "no Visual Studio with the ${{ matrix.arch }} VC tools" }
           $version = (Get-Content -Raw "$vs\VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt").Trim()
-          $dumpbin = Get-Item "$vs\VC\Tools\MSVC\$version\bin\Hostx64\x64\dumpbin.exe" -ErrorAction Stop
+          $dumpbin = Get-Item "$vs\VC\Tools\MSVC\$version\bin\${{ matrix.dumpbin-host }}\dumpbin.exe" -ErrorAction Stop
           "DUMPBIN=$($dumpbin.FullName -replace '\\', '/')" >> $env:GITHUB_ENV
 
       - name: Check the plugin DLL
@@ -664,13 +677,13 @@ jobs:
         run: |
           set -o pipefail
           {
-            ls -l obs/build_x64/rundir
-            "$DUMPBIN" -nologo -exports obs/build_x64/rundir/obs-dstreamy.dll
-            "$DUMPBIN" -nologo -dependents obs/build_x64/rundir/obs-dstreamy.dll
+            ls -l obs/build_${{ matrix.arch }}/rundir
+            "$DUMPBIN" -nologo -exports obs/build_${{ matrix.arch }}/rundir/obs-dstreamy.dll
+            "$DUMPBIN" -nologo -dependents obs/build_${{ matrix.arch }}/rundir/obs-dstreamy.dll
           } | tee "$OBS_LOGS/plugin-dll.log"
           grep -qw obs_module_load "$OBS_LOGS/plugin-dll.log"
-          "$DUMPBIN" -nologo -exports -dependents obs/build_x64/rundir/dstreamy-ui/obs-dstreamy-ui.dll | tee "$OBS_LOGS/ui-dll.log"
-          if find obs/build_x64/rundir -maxdepth 1 -name '*.dll' ! -name obs-dstreamy.dll | grep .; then
+          "$DUMPBIN" -nologo -exports -dependents obs/build_${{ matrix.arch }}/rundir/dstreamy-ui/obs-dstreamy-ui.dll | tee "$OBS_LOGS/ui-dll.log"
+          if find obs/build_${{ matrix.arch }}/rundir -maxdepth 1 -name '*.dll' ! -name obs-dstreamy.dll | grep .; then
             echo "libobs would try these as modules: only obs-dstreamy.dll may sit in the module folder"
             exit 1
           fi
@@ -694,7 +707,7 @@ jobs:
         shell: bash
         run: |
           stage="$(cygpath -m "$RUNNER_TEMP")/stage"
-          cmake --install obs/build_x64 --config RelWithDebInfo --prefix "$stage"
+          cmake --install obs/build_${{ matrix.arch }} --config RelWithDebInfo --prefix "$stage"
           find "$stage" -print
           bin="$stage/obs-dstreamy/bin/64bit"
           for f in obs-dstreamy.dll dstreamy_obs.pdb dstreamy-ui/obs-dstreamy-ui.dll dstreamy-ui/obs-dstreamy-ui.pdb \
@@ -712,7 +725,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          ctest --test-dir build_x64 -C RelWithDebInfo -R dstreamy-ui --output-on-failure
+          ctest --test-dir build_${{ matrix.arch }} -C RelWithDebInfo -R dstreamy-ui --output-on-failure
 
       - name: Load and panic tests
         shell: bash
@@ -720,10 +733,10 @@ jobs:
           set -o pipefail
           ws=$(cygpath -m "$GITHUB_WORKSPACE")
           bindir="$(cygpath -u "$OBS_PREFIX")/bin/64bit"
-          cp obs/build_x64/harness/RelWithDebInfo/obs-harness.exe "$bindir/"
+          cp obs/build_${{ matrix.arch }}/harness/RelWithDebInfo/obs-harness.exe "$bindir/"
           cd "$bindir"
-          bash "$ws/obs/tests/rust-plugin.sh" ./obs-harness.exe "$ws/obs/build_x64/rundir" \
-            "$ws/obs/build_x64/plugin-data" "$OBS_LOGS/rust-plugin" | tee "$OBS_LOGS/rust-plugin.log"
+          bash "$ws/obs/tests/rust-plugin.sh" ./obs-harness.exe "$ws/obs/build_${{ matrix.arch }}/rundir" \
+            "$ws/obs/build_${{ matrix.arch }}/plugin-data" "$OBS_LOGS/rust-plugin" | tee "$OBS_LOGS/rust-plugin.log"
 
       - name: obs64 loads the plugin and shows Tools > D-Streamy
         shell: bash
@@ -734,7 +747,7 @@ jobs:
           # Windows OBS looks for plugins under CSIDL_COMMON_APPDATA (35), not %APPDATA% (frontend/widgets/OBSBasic.cpp:149).
           plugin="$(cygpath -u -F 35)/obs-studio/plugins/obs-dstreamy"
           mkdir -p "$plugin/bin/64bit" "$plugin/data"
-          cp -R "$ws/obs/build_x64/rundir/obs-dstreamy.dll" "$ws/obs/build_x64/rundir/dstreamy-ui" "$plugin/bin/64bit/"
+          cp -R "$ws/obs/build_${{ matrix.arch }}/rundir/obs-dstreamy.dll" "$ws/obs/build_${{ matrix.arch }}/rundir/dstreamy-ui" "$plugin/bin/64bit/"
           export EXPECT_LOG_LINE=$'[obs-dstreamy] added the D-Streamy status-bar panel\n[obs-dstreamy] added Tools > D-Streamy\n[obs-dstreamy] unloaded'
           cd "$(cygpath -u "$OBS_PREFIX")/bin/64bit"
           bash "$ws/obs/tests/frontend/frontend-smoke.sh" "$cfg" "$OBS_LOGS/frontend-stdout.log" ./obs64.exe \
@@ -754,5 +767,5 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: obs-logs-windows
+          name: obs-logs-windows-${{ matrix.arch }}
           path: ${{ runner.temp }}\obs-logs

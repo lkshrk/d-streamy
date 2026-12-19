@@ -42,11 +42,13 @@ need "obs-dstreamy-$version-linux-x86_64.tar.gz"
 tar -tzf "obs-dstreamy-$version-linux-x86_64.tar.gz" | grep 'obs-plugins/obs-dstreamy.so$' >/dev/null \
   || { echo "the Linux plugin archive lacks obs-dstreamy.so" >&2; exit 1; }
 need "obs-dstreamy-$version-macos-arm64.zip"
-plugin="obs-dstreamy-$version-windows-x64.zip"
-need "$plugin"
-for entry in obs-dstreamy.dll dstreamy.exe dstreamy-ui/obs-dstreamy-ui.dll dstreamy-ui/THIRD_PARTY_NOTICES.txt; do
-  unzip -Z1 "$plugin" | grep -x "obs-dstreamy/bin/64bit/$entry" >/dev/null \
-    || { echo "$plugin lacks $entry" >&2; exit 1; }
+for arch in x64 arm64; do
+  plugin="obs-dstreamy-$version-windows-$arch.zip"
+  need "$plugin"
+  for entry in obs-dstreamy.dll dstreamy.exe dstreamy-ui/obs-dstreamy-ui.dll dstreamy-ui/THIRD_PARTY_NOTICES.txt; do
+    unzip -Z1 "$plugin" | grep -x "obs-dstreamy/bin/64bit/$entry" >/dev/null \
+      || { echo "$plugin lacks $entry" >&2; exit 1; }
+  done
 done
 
 unexpected=$(comm -13 <(printf '%s\n' "${expected[@]}" | sort) <(find . -mindepth 1 -maxdepth 1 -printf '%P\n' | sort))

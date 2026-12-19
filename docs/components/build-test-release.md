@@ -73,6 +73,7 @@ The plugin, from `obs/`. Presets in `obs/CMakePresets.json`:
 | `ubuntu-x86_64` / `ubuntu-ci-x86_64` | Linux | `build_x86_64` | Ninja |
 | `macos` / `macos-ci` | macOS (arm64) | `build_macos` | Xcode |
 | `windows-x64` / `windows-ci-x64` | Windows | `build_x64` | Visual Studio 18 2026 |
+| `windows-arm64` / `windows-ci-arm64` | Windows on Arm | `build_arm64` | Visual Studio 18 2026 |
 
 Test presets exist only for `ubuntu-x86_64` and `ubuntu-ci-x86_64`. CI uses the `-ci` presets. Release builds use the plain ones.
 
@@ -268,7 +269,7 @@ Jobs that build or check what ships stay on `ubuntu-24.04`: the Rust Linux matri
 | | `obs-linux-plugin` (OBS 33.0.1) | `ubuntu-26.04` | Same end-to-end test against OBS 33.0.1 |
 | | `obs-linux-checks` | `ubuntu-24.04` | ctest; install layout; build without the panel and Qt; workspace settings match; plugin crate gates; release build has no hooks; frontend ABI check; 5 s harness trace with A/V marker check; trace recording, drift and spec checks; frontend smoke with and without the UI library; encoder settings |
 | | `obs-macos` | `xcode-27` | arm64 build with hooks; bundle checks (arm64 only, install names, no `obs-frontend-api` link, minos 12.0, dependencies only from OBS.app or the system); install layout; panel ctest; crate gates; load and panic tests and encoder settings; OBS.app loads the plugin |
-| | `obs-windows` | `windows-2025` | Build with hooks; crate gates and tests; DLL exports and imports; install layout; panel ctest; load and panic tests; `obs64` loads the plugin; end-to-end: `obs64` starts the bundled `serve`, streams to mock Discord and ends `serve` on exit (`dstreamy-cli --test obs_windows`) |
+| | `obs-windows` (x64, arm64) | `windows-2025`, `windows-11-arm` | Build with hooks; crate gates and tests; DLL exports and imports; install layout; panel ctest; load and panic tests; `obs64` loads the plugin; end-to-end: `obs64` starts the bundled `serve`, streams to mock Discord and ends `serve` on exit (`dstreamy-cli --test obs_windows`) |
 | `fuzz.yml` (Fuzz) | `rust-fuzz` | `ubuntu-26.04` | `rust/fuzz/Cargo.lock` is current (`cargo metadata --locked`); the three fuzz targets (see Fuzzing) |
 
 Triggers and filters:
@@ -333,7 +334,7 @@ Triggers (`release.yml`): a tag matching `v[0-9]+.[0-9]+.[0-9]+`, any push to `r
 | `app` | `xcode-27` | Refuses test-only features in the bundled daemon; builds `dstreamy` for arm64, checks it is arm64-only with `scripts/check-arm64.sh` and reports `dstreamy <version>`; builds and signs the app with `scripts/release.sh`, or unsigned with `scripts/build.sh` when the signing secrets are missing; notarizes and staples |
 | `obs-linux` | `ubuntu-24.04` | Builds with `ubuntu-x86_64` against the cached OBS prefix; stages the install; appends Rust notices; checks only `obs-dstreamy.so` sits in the module folder; checks no test hooks |
 | `obs-macos` | `xcode-27` | arm64 `macos` preset; checks both binaries are arm64-only; appends notices; checks no test hooks; signs the UI dylib then the bundle; notarizes and staples |
-| `obs-windows` | `windows-2025` | `windows-x64` preset; verifies and unpacks the Windows CLI zip; copies `dstreamy.exe` next to `obs-dstreamy.dll`; merges plugin, panel and CLI notices; checks layout and no test hooks |
+| `obs-windows` | `windows-2025` (x64), `windows-11-arm` (arm64) | `windows-<arch>` preset; verifies and unpacks the Windows CLI zip; copies `dstreamy.exe` next to `obs-dstreamy.dll`; merges plugin, panel and CLI notices; checks layout and no test hooks |
 | `arch` | `ubuntu-24.04` in an `archlinux:base-devel` container | Verifies the Linux assets' checksums; builds the pacman packages with makepkg as a non-root user; checks their contents; syncs an unsigned repository of them with pacman |
 
 The Linux CLI builds in Debian 12 so glibc 2.36 sets the floor, not the runner's 2.39. Its rustup-init download is checked by SHA-256. macOS builds target `MACOSX_DEPLOYMENT_TARGET=14.0`.
@@ -352,7 +353,7 @@ The Linux CLI builds in Debian 12 so glibc 2.36 sets the floor, not the runner's
 | `D-Streamy-<v>-macos-arm64.zip` | `D-Streamy.app` with `Contents/MacOS/dstreamy` |
 | `obs-dstreamy-<v>-linux-x86_64.tar.gz` | An install tree for a Debian-style `/usr`: `lib/x86_64-linux-gnu/obs-plugins/obs-dstreamy.so` and `dstreamy-ui/`, plus `LICENSE` |
 | `obs-dstreamy-<v>-macos-arm64.zip` | `obs-dstreamy.plugin` for `~/Library/Application Support/obs-studio/plugins/` |
-| `obs-dstreamy-<v>-windows-x64.zip` | `obs-dstreamy/` for `%ProgramData%\obs-studio\plugins\`: `bin/64bit/obs-dstreamy.dll`, `dstreamy.exe`, `dstreamy-ui/obs-dstreamy-ui.dll`, `dstreamy-ui/THIRD_PARTY_NOTICES.txt`, `LICENSE` |
+| `obs-dstreamy-<v>-windows-x64.zip`, `obs-dstreamy-<v>-windows-arm64.zip` | `obs-dstreamy/` for `%ProgramData%\obs-studio\plugins\`: `bin/64bit/obs-dstreamy.dll`, `dstreamy.exe`, `dstreamy-ui/obs-dstreamy-ui.dll`, `dstreamy-ui/THIRD_PARTY_NOTICES.txt`, `LICENSE` |
 
 ### Reproducibility measures
 

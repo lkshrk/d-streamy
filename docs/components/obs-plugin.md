@@ -272,6 +272,7 @@ OBS 32.2.2 is the build baseline (`obs/buildspec.json`). OBS CI also runs the Li
 | Linux x86_64 | `obs-dstreamy-<version>-linux-x86_64.tar.gz`, prefix-relative | `lib/x86_64-linux-gnu/obs-plugins/obs-dstreamy.so` and `lib/x86_64-linux-gnu/obs-plugins/dstreamy-ui/obs-dstreamy-ui.so` |
 | macOS arm64 | `obs-dstreamy-<version>-macos-arm64.zip` | `obs-dstreamy.plugin/Contents/MacOS/obs-dstreamy` and `obs-dstreamy-ui.dylib`, both `arm64` only |
 | Windows x64 | `obs-dstreamy-<version>-windows-x64.zip` | `obs-dstreamy/bin/64bit/obs-dstreamy.dll`, `dstreamy.exe`, `dstreamy-ui/obs-dstreamy-ui.dll` |
+| Windows on Arm | `obs-dstreamy-<version>-windows-arm64.zip` | the same layout, built for ARM64; native ARM64 OBS can't load the x64 plugin |
 
 - **Linux.** On Debian or Ubuntu with OBS in `/usr`, unpack the tarball's `lib/` into `/usr`. Otherwise copy both files into the per-user folder `~/.config/obs-studio/plugins/obs-dstreamy/bin/64bit/`, keeping `dstreamy-ui/` as a subfolder next to `obs-dstreamy.so` (README). The release job fails if any other `.so` sits beside `obs-dstreamy.so`, because libobs would try it as a module.
 - **macOS.** Copy `obs-dstreamy.plugin` to `~/Library/Application Support/obs-studio/plugins/` (README). When signing secrets are set, the release signs the bundle with a Developer ID and the hardened runtime, notarizes it and staples it (`release.yml`). The module carries the rpath `@executable_path/../Frameworks` and the install name `@rpath/obs-dstreamy` (`dstreamy-obs/build.rs`).
@@ -287,7 +288,7 @@ The plugin builds only through the CMake presets in `obs/`. A build needs cargo,
 |---|---|---|
 | Linux | `cmake --preset ubuntu-x86_64` then `cmake --build --preset ubuntu-x86_64` | Ninja |
 | macOS | `cmake --preset macos` then `cmake --build --preset macos` | Xcode, arm64 |
-| Windows | `cmake --preset windows-x64` then `cmake --build --preset windows-x64` | Visual Studio 18 2026 |
+| Windows | `cmake --preset windows-x64` then `cmake --build --preset windows-x64` (`windows-arm64` on Windows on Arm) | Visual Studio 18 2026 |
 
 The `*-ci` presets (`ubuntu-ci-x86_64`, `macos-ci`, `windows-ci-x64`) are what CI uses. Only the Ubuntu presets have test presets. Point `CMAKE_PREFIX_PATH` at the OBS prefix. CMake options:
 
