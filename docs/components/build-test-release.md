@@ -179,7 +179,7 @@ Faults and events a test can inject (`src/lib.rs`), among others:
 
 The `mock-discord` binary (`src/launcher.rs`) serves the default mock until stdin closes. Its first stdout line is JSON with `gateway_url`, `token`, `guild_id` and `channel_id`. The Swift integration tests use it.
 
-The client accepts the mock's `ws://` voice endpoint only with the `test-hooks` feature of the vendored `discord-stream-rs` (`rust/vendor/discord-stream-rs/Cargo.toml`). The mock models only behaviour pinned in `docs/specs.md` (`CLAUDE.md`).
+The client accepts the mock's `ws://` voice endpoint only with the `test-hooks` feature of `discord-stream-rs` (`rust/crates/discord-stream-rs/Cargo.toml`). The mock models only behaviour pinned in `docs/specs.md` (`CLAUDE.md`).
 
 ### Test producer (`rust/crates/dstreamy-test-producer`)
 

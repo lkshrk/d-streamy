@@ -1,12 +1,12 @@
 [package]
 name = "discord-stream-rs"
 version = "0.1.3+dstreamy"
-edition = "2024"
+edition.workspace = true
 authors = ["Tky567", "lkshrk"]
-description = "D-Streamy's fork of discord-stream-rs 0.1.3 (Tky567/stream-discord-rs); see VENDOR.md for the local changes"
+description = "Discord voice and Go Live transport, D-Streamy's fork of discord-stream-rs 0.1.3 (Tky567/stream-discord-rs); see PROVENANCE.md"
 license = "MIT"
 repository = "https://github.com/lkshrk/d-streamy"
-publish = false
+publish.workspace = true
 exclude = [
     "target/",
     ".git/",
@@ -52,6 +52,9 @@ thiserror = "2"
 
 [dev-dependencies]
 discord-stream-rs = { path = ".", features = ["test-hooks"] }
-dstreamy-mock-discord = { path = "../../crates/dstreamy-mock-discord" }
+dstreamy-mock-discord = { path = "../dstreamy-mock-discord" }
 tokio = { version = "1", features = ["full", "test-util"] }
 tracing-subscriber = "0.3"
+
+[lints]
+workspace = true

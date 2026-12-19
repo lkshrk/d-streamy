@@ -6,7 +6,7 @@ Status: accepted (2026-11-07). The project owner accepted the residual risks bel
 
 `cargo deny` reports five advisories in crypto crates. None of them has a fix that is compatible with the current dependency graph. This ADR records why each one is still in `rust/deny.toml` and what would end the exception. A passing `cargo deny` run means these decisions are on record. It does not mean the advisories are fixed.
 
-DAVE end-to-end encryption runs through `davey` 0.2.1 from crates.io (not vendored; the vendored `discord-stream-rs` depends on it). It creates `OpenMlsRustCrypto`, which uses the DAVEv1 suite: P256 signatures, P256 HPKE, AES-128-GCM and SHA-256. `HpkeLibcrux` is in the lockfile but not in the normal build graph.
+DAVE end-to-end encryption runs through `davey` 0.2.1 from crates.io (not vendored; our `discord-stream-rs` crate depends on it). It creates `OpenMlsRustCrypto`, which uses the DAVEv1 suite: P256 signatures, P256 HPKE, AES-128-GCM and SHA-256. `HpkeLibcrux` is in the lockfile but not in the normal build graph.
 
 ## Decision
 

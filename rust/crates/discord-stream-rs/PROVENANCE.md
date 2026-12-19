@@ -1,10 +1,10 @@
 # Provenance
 
-This directory started as the published crate `discord-stream-rs` 0.1.3 by Tky567
+This crate started as the published crate `discord-stream-rs` 0.1.3 by Tky567
 (MIT, see `LICENSE`; upstream https://github.com/Tky567/stream-discord-rs, commit
 `50a402c3da9f14755ef622f27387db502d8300f9`, `.crate` SHA-256
 `228ddf36e24d1826c6f93d60b9cc0fb9def2639f28a08063c9bf493d454cc15c`). It is now a
-fork maintained inside D-Streamy: the version carries the `+dstreamy` build metadata,
+fork maintained as a D-Streamy crate (ADR 0012; it lived under `rust/vendor/` until then): the version carries the `+dstreamy` build metadata,
 the crate is `publish = false`, and upstream is not synced. `README.md` is upstream's
 and describes the original crate, not this fork.
 
@@ -55,5 +55,5 @@ insertions and 3600 deletions across 35 files. The commits, oldest first:
 | `479b566` | fix(test): give a DAVE keyframe longer than 5 s to reach the wire under load |
 | `796efd9` | chore(vendor): delete unreferenced constants and helpers |
 
-Later changes are listed by `git log --oneline 4e0f597..HEAD -- rust/vendor/discord-stream-rs`;
+Later changes are listed by `git log --oneline 4e0f597..HEAD -- rust/vendor/discord-stream-rs rust/crates/discord-stream-rs`;
 add them here when touching this file.

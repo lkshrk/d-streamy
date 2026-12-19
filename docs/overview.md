@@ -34,7 +34,7 @@ Windows streams only from the OBS plugin. Details per platform are in [Media and
 ## Technology
 
 - **Rust** (toolchain pinned in `rust/rust-toolchain.toml`) for everything except the two UIs: tokio for async, clap for the command line, ratatui for the TUI.
-- **Discord transport:** vendored `discord-stream-rs` and a patched `webrtc-rs` in `rust/vendor/` ([ADR 0002](adr/0002-vendor-webrtc-for-discord-ssrcs.md)).
+- **Discord transport:** `discord-stream-rs` in `rust/crates/` ([ADR 0012](adr/0012-discord-stream-rs-as-a-workspace-crate.md)) and a patched `webrtc-rs` in `rust/vendor/` ([ADR 0002](adr/0002-vendor-webrtc-for-discord-ssrcs.md)).
 - **Capture:** GStreamer and PipeWire through the xdg-desktop-portal on Linux; ScreenCaptureKit and VideoToolbox on macOS.
 - **Audio encoding:** `unsafe-libopus`, a Rust translation of libopus, so no system libopus is needed.
 - **OBS plugin:** a Rust `cdylib` against libobs (bindgen), built by the obs-plugintemplate CMake project, with a separate C++/Qt library for the panel.
