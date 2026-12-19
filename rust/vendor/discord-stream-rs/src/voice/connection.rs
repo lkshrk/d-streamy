@@ -1332,7 +1332,7 @@ fn now_ms() -> u64 {
         .as_millis() as u64
 }
 
-/// `wss://{host}/?v=8` for a Discord voice host; a scheme in `endpoint` is dropped.
+/// `wss://{host}{path}/?v=8` for a Discord voice host; a scheme in `endpoint` is dropped and a routing path kept.
 pub fn ws_url(endpoint: &str) -> Result<String, ConnectionError> {
     #[cfg(feature = "test-hooks")]
     if endpoint.starts_with("ws://") || endpoint.starts_with("wss://") {
@@ -1342,18 +1342,34 @@ pub fn ws_url(endpoint: &str) -> Result<String, ConnectionError> {
 }
 
 fn discord_ws_url(endpoint: &str) -> Result<String, ConnectionError> {
-    discord_voice_authority(endpoint)
-        .map(|authority| format!("wss://{authority}/?v=8"))
-        .ok_or_else(|| ConnectionError::UntrustedEndpoint(endpoint.to_owned()))
-}
-
-/// The lower-cased `host[:port]` of `endpoint` when the host is under `discord.media` or `discord.gg`.
-fn discord_voice_authority(endpoint: &str) -> Option<String> {
     let rest = endpoint
         .strip_prefix("wss://")
         .or_else(|| endpoint.strip_prefix("ws://"))
         .unwrap_or(endpoint);
-    let authority = rest.split(['/', '?', '#']).next()?.to_ascii_lowercase();
+    let (authority, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+    let path = path.trim_end_matches('/');
+    match (discord_voice_authority(authority), routing_path(path)) {
+        (Some(authority), true) => Ok(format!("wss://{authority}{path}/?v=8")),
+        _ => Err(ConnectionError::UntrustedEndpoint(endpoint.to_owned())),
+    }
+}
+
+/// Empty, or `/`-led non-empty segments of URL-unreserved characters.
+fn routing_path(path: &str) -> bool {
+    path.is_empty()
+        || path.strip_prefix('/').is_some_and(|p| {
+            p.split('/').all(|segment| {
+                !segment.is_empty()
+                    && segment
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"-._~".contains(&b))
+            })
+        })
+}
+
+/// The lower-cased `authority` when it is `host[:port]` with the host under `discord.media` or `discord.gg`.
+fn discord_voice_authority(authority: &str) -> Option<String> {
+    let authority = authority.to_ascii_lowercase();
     let (host, port) = match authority.rsplit_once(':') {
         Some((host, port)) => (host, Some(port)),
         None => (authority.as_str(), None),
@@ -1577,6 +1593,34 @@ mod tests {
             discord_ws_url("rtc.discord.gg").unwrap(),
             "wss://rtc.discord.gg/?v=8"
         );
+    }
+
+    #[test]
+    fn routing_paths_after_the_port_are_kept() {
+        for endpoint in [
+            "weu.discord.media:443/907233162646671364",
+            "wss://WEU.discord.media:443/907233162646671364/",
+        ] {
+            assert_eq!(
+                discord_ws_url(endpoint).unwrap(),
+                "wss://weu.discord.media:443/907233162646671364/?v=8",
+                "{endpoint}"
+            );
+        }
+        for endpoint in [
+            "weu.discord.media:443/a b",
+            "weu.discord.media:443/x?y",
+            "weu.discord.media:443/x#y",
+            "weu.discord.media:443//evil",
+        ] {
+            assert!(
+                matches!(
+                    discord_ws_url(endpoint),
+                    Err(ConnectionError::UntrustedEndpoint(_))
+                ),
+                "{endpoint}"
+            );
+        }
     }
 
     #[test]

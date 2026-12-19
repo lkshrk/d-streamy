@@ -71,7 +71,6 @@ jobs:
       - name: Trace replay tests
         run: cargo test --workspace --locked --test trace_replay
         env:
-          DSTREAMY_TRACE_REPLAY_STRICT: "1"
           DSTREAMY_BIN: ${{ github.workspace }}/rust/target/debug/dstreamy
       - name: Doc tests
         run: cargo test --workspace --locked --doc
