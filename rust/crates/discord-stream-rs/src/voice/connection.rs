@@ -760,7 +760,7 @@ impl VoiceConnection {
         } else {
             self.build_identify()
         };
-        if sink.send(Message::Text(first)).await.is_err() {
+        if sink.send(Message::Text(first.into())).await.is_err() {
             return None;
         }
         self.heartbeat_interval = None;
@@ -968,7 +968,7 @@ impl VoiceConnection {
         payload: &[u8],
     ) {
         let frame = BinaryMessage::encode(op.as_u8(), payload);
-        let _ = tx.send(Message::Binary(frame));
+        let _ = tx.send(Message::Binary(frame.into()));
     }
 
     /// `initDave()`: (re)initialise for the current protocol version and send a key package.
@@ -1313,7 +1313,7 @@ fn lock<T>(m: &StdMutex<T>) -> MutexGuard<'_, T> {
 }
 
 fn text(op: VoiceOpCode, d: Value) -> Message {
-    Message::Text(json!({ "op": op as u8, "d": d }).to_string())
+    Message::Text(json!({ "op": op as u8, "d": d }).to_string().into())
 }
 
 async fn tick(interval: &mut Option<tokio::time::Interval>) {
