@@ -27,12 +27,6 @@
       groupName: "openmls",
     },
     {
-      // The vendored webrtc 0.14.0 keeps the dependency versions it was published with.
-      matchManagers: ["cargo"],
-      matchFileNames: ["rust/vendor/webrtc/Cargo.toml"],
-      enabled: false,
-    },
-    {
       // GStreamer capture and the GTK browser login share one glib.
       matchManagers: ["cargo"],
       matchPackageNames: ["glib", "gstreamer", "gstreamer-*", "gtk", "webkit2gtk", "wry", "tao", "muda"],
