@@ -74,6 +74,8 @@ struct Orphan {
 }
 
 pub async fn run(ctx: &Ctx, out: &Out, opts: Options) -> Result<ExitCode, CliError> {
+    #[cfg(feature = "test-hooks")]
+    dstreamy_core::stall_log::start_from_env();
     let config = Config::load(&ctx.paths.config_file)?;
     engine::external_options(&config.serve)?;
     let endpoint = match &opts.endpoint {

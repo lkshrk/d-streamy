@@ -8,7 +8,7 @@ mod support;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use dstreamy_discord::stream::StreamOptions;
 use dstreamy_media::annexb;
@@ -33,6 +33,9 @@ const MIN_MEDIAN_FRAMES: usize = 10;
 const REPLAY_ATTEMPTS: usize = 3;
 /// The most frames serve's source queue may hold while a producer sends at a trace's own pace; a quiet run peaks at 2.
 const SOURCE_QUEUE_BOUND: u64 = 8;
+/// How many of a deep source queue's frames ordinary jitter may account for.
+const SOURCE_QUEUE_JITTER: u64 = 4;
+const AUDIO_FPS: u32 = 50;
 
 /// Held for the whole of each test that replays through serve, so replays never share the CPU.
 fn exclusive() -> MutexGuard<'static, ()> {
@@ -187,14 +190,17 @@ fn assert_av_aligned(
 
 type Stall = (Instant, Instant);
 
-/// Spans in which a `STALL_TICK` timer task on the mock's runtime, whose workers stamp `received_at`, woke over `STALL_MIN` late.
-struct StallCanary(Arc<Mutex<Vec<Stall>>>);
+/// Spans in which a `STALL_TICK` timer task on the mock's runtime, whose workers stamp `received_at`, woke over `STALL_MIN` late, or in which serve or the producer was frozen.
+struct StallCanary {
+    runtime: Arc<Mutex<Vec<Stall>>>,
+    processes: PathBuf,
+}
 
 impl StallCanary {
-    fn start(rt: &tokio::runtime::Runtime) -> Self {
+    fn start(h: &Harness) -> Self {
         let spans = Arc::new(Mutex::new(Vec::new()));
         let sink = spans.clone();
-        rt.spawn(async move {
+        h.rt.spawn(async move {
             loop {
                 let before = Instant::now();
                 tokio::time::sleep(STALL_TICK).await;
@@ -204,19 +210,52 @@ impl StallCanary {
                 }
             }
         });
-        Self(spans)
+        Self {
+            runtime: spans,
+            processes: h.stall_log(),
+        }
     }
 
     fn stalls(&self) -> Vec<Stall> {
-        self.0.lock().unwrap().clone()
+        let mut stalls = self.runtime.lock().unwrap().clone();
+        let log = std::fs::read_to_string(&self.processes).unwrap_or_default();
+        stalls.extend(logged_stalls(&log, Instant::now(), SystemTime::now()));
+        merged(stalls)
     }
+}
+
+/// The spans of a stall log on this process's clock.
+fn logged_stalls(log: &str, now: Instant, wall: SystemTime) -> Vec<Stall> {
+    let wall_us = wall.duration_since(UNIX_EPOCH).unwrap().as_micros() as u64;
+    let at = |us: &str| {
+        let ago = wall_us.saturating_sub(us.parse().expect("a stall log holds microseconds"));
+        now - Duration::from_micros(ago)
+    };
+    // A line without its newline is still being written.
+    log.split_inclusive('\n')
+        .filter_map(|line| line.strip_suffix('\n')?.split_once(' '))
+        .map(|(from, to)| (at(from), at(to)))
+        .collect()
+}
+
+/// Overlapping spans joined, so a freeze of the whole runner counts once.
+fn merged(mut stalls: Vec<Stall>) -> Vec<Stall> {
+    stalls.sort();
+    let mut joined: Vec<Stall> = Vec::new();
+    for (from, to) in stalls {
+        match joined.last_mut() {
+            Some(last) if from <= last.1 => last.1 = last.1.max(to),
+            _ => joined.push((from, to)),
+        }
+    }
+    joined
 }
 
 /// A replay that measured stalls of the runner made inconclusive, with why.
 #[derive(Debug)]
 struct Stalled(String);
 
-/// Arrival at the mock follows the trace's libobs dts, except during or just after a stall of the mock's runtime.
+/// Arrival at the mock follows the trace's libobs dts, except during or just after a stall.
 fn assert_paced<F>(
     recorded: &[&F],
     key: impl Fn(&F) -> Vec<u8>,
@@ -291,7 +330,7 @@ fn paced<F>(
     let unexcused: Vec<_> = pairs.iter().filter(|(f, _)| !after_stall(at(f))).collect();
     if unexcused.len() < MIN_MEDIAN_FRAMES && pairs.len() >= MIN_MEDIAN_FRAMES {
         return Err(Stalled(format!(
-            "{what}: only {} of {} frames arrived outside a stall of the mock's runtime, too few for a baseline; {}",
+            "{what}: only {} of {} frames arrived outside a stall, too few for a baseline; {}",
             unexcused.len(),
             pairs.len(),
             stall_summary(&stalls, first)
@@ -336,7 +375,7 @@ fn paced<F>(
     }
     if checked.len() * 2 < pairs.len() {
         return Err(Stalled(format!(
-            "{what}: only {} of {} frames arrived outside a stall of the mock's runtime or its catch-up; {}",
+            "{what}: only {} of {} frames arrived outside a stall or its catch-up; {}",
             checked.len(),
             pairs.len(),
             stall_summary(&stalls, first)
@@ -548,7 +587,7 @@ fn monotonic(recorded: &Recorded) {
 fn replay_through_serve(name: &str, dir: &Path, trace: &Trace, plis: bool) -> Result<(), Stalled> {
     let want = expected(trace);
     let h = Harness::new("");
-    let canary = StallCanary::start(&h.rt);
+    let canary = StallCanary::start(&h);
     let serve = h.serve();
     let mut c = h.external_session();
     let before_replay = Instant::now();
@@ -669,9 +708,31 @@ fn overflow_explained(
 }
 
 /// Whether stalls of at least a frame inside `window`, close enough together, add up to serve's video queue.
-fn stalls_fill_queue(stalls: &[Stall], (first, last): (Instant, Instant), fps: i64) -> bool {
+fn stalls_fill_queue(stalls: &[Stall], window: (Instant, Instant), fps: i64) -> bool {
     let frame = Duration::from_micros((1_000_000 / fps.max(1)) as u64);
     let queue = frame * StreamOptions::default().max_queued_video as u32;
+    stalls_add_up_to(queue, stalls, window, frame)
+}
+
+/// Whether stalls were long enough for the `queued` video and audio frames to come due meanwhile.
+fn stalls_fill_source_queue(
+    queued: u64,
+    stalls: &[Stall],
+    window: (Instant, Instant),
+    fps: i64,
+) -> bool {
+    let frame = Duration::from_micros((1_000_000 / fps.max(1)) as u64);
+    let piled_up = queued.saturating_sub(SOURCE_QUEUE_JITTER) as u32;
+    let needed = Duration::from_secs(1) * piled_up / (fps.max(1) as u32 + AUDIO_FPS);
+    stalls_add_up_to(needed, stalls, window, frame)
+}
+
+fn stalls_add_up_to(
+    queue: Duration,
+    stalls: &[Stall],
+    (first, last): (Instant, Instant),
+    frame: Duration,
+) -> bool {
     let mut clipped: Vec<Stall> = stalls
         .iter()
         .filter(|&&(from, to)| to - from >= frame)
@@ -1206,7 +1267,7 @@ fn source_queue_peak(
         && ["dropped_video", "dropped_audio"]
             .iter()
             .all(|key| source[key].as_u64() == Some(0));
-    if lossless && stalls_fill_queue(stalls, window, fps) {
+    if lossless && stalls_fill_source_queue(queued, stalls, window, fps) {
         return Err(Stalled(format!(
             "{deep}; {}",
             stall_summary(stalls, window.0)
@@ -1344,7 +1405,7 @@ fn replay_killed_and_restarted(grace: Duration, gap: Duration) {
         .unwrap();
     let want = expected(&trace);
     let h = Harness::new(&format!("[serve]\ngrace_secs = {}\n", grace.as_secs()));
-    let canary = StallCanary::start(&h.rt);
+    let canary = StallCanary::start(&h);
     let _s = h.serve();
     let mut c = h.external_session();
 
@@ -1793,6 +1854,37 @@ fn a_stall_before_a_dense_start_is_inconclusive_not_a_failure() {
         panic!("{verdict:?}")
     };
     assert!(why.contains("only 22 of 56 frames"), "{why}");
+}
+
+#[test]
+fn a_runner_freeze_seen_by_every_process_counts_once() {
+    let (now, wall) = (Instant::now(), SystemTime::now());
+    let wall_us = wall.duration_since(UNIX_EPOCH).unwrap().as_micros();
+    let ago = |ms: u64| now - Duration::from_millis(ms);
+    let log = format!(
+        "{} {}\n{} {}\n{}",
+        wall_us - 900_000,
+        wall_us - 800_000,
+        wall_us - 500_000,
+        wall_us - 400_000,
+        wall_us - 100_000
+    );
+    let mut stalls = vec![(ago(850), ago(780))];
+    stalls.extend(logged_stalls(&log, now, wall));
+    assert_eq!(merged(stalls), [(ago(900), ago(780)), (ago(500), ago(400))]);
+}
+
+#[test]
+fn a_freeze_explains_only_as_deep_a_source_queue_as_it_can_fill() {
+    let window = five_seconds();
+    let from = window.0 + Duration::from_secs(1);
+    let freeze = [(from, from + Duration::from_millis(136))];
+    let verdict = |queued| {
+        let status = serve_status(0, 0, queued);
+        std::panic::catch_unwind(|| serve_kept_pace(&status, &freeze, window, 60, "synthetic"))
+    };
+    assert!(matches!(verdict(15), Ok(Err(Stalled(_)))));
+    assert!(verdict(30).is_err(), "136 ms cannot queue 30 frames");
 }
 
 #[test]

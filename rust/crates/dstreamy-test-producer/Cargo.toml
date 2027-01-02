@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
+dstreamy-core = { path = "../dstreamy-core", features = ["test-hooks"] }
 dstreamy-ipc = { path = "../dstreamy-ipc" }
 dstreamy-media = { path = "../dstreamy-media", features = ["openh264"] }
 dstreamy-obs-packet = { path = "../dstreamy-obs-packet" }
