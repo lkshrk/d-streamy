@@ -9,6 +9,8 @@ pub mod crop;
 pub mod health;
 pub mod logging;
 pub mod metrics;
+#[cfg(feature = "test-hooks")]
+pub mod stall_log;
 pub mod stream_config;
 pub mod target;
 

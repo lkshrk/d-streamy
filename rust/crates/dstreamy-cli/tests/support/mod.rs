@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
 use dstreamy_core::ConfigPaths;
+use dstreamy_core::stall_log::STALL_LOG_ENV;
 use dstreamy_media::OPUS_SILENCE_FRAME;
 use dstreamy_mock_discord::{
     MOCK_GUILD_ID, MOCK_TOKEN, MOCK_VOICE_CHANNEL_ID, MockDiscord, Recorded, RecordedAudioFrame,
@@ -120,10 +121,16 @@ impl Harness {
         self.run.path().join("d").join("s.sock")
     }
 
+    /// Where serve and a replaying producer log the spans in which they were frozen.
+    pub fn stall_log(&self) -> PathBuf {
+        self.run.path().join("stalls")
+    }
+
     pub fn serve(&self) -> Proc {
         let mut cmd = Command::new(assert_cmd::cargo::cargo_bin("dstreamy"));
         cmd.env_remove("DSTREAMY_TOKEN")
             .env_remove("DSTREAMY_CONFIG_DIR")
+            .env(STALL_LOG_ENV, self.stall_log())
             .arg("--config-dir")
             .arg(self.dir.path())
             .arg("--gateway-url")
@@ -151,7 +158,8 @@ impl Harness {
 
     pub fn replay(&self, trace: &Path, args: &[&str]) -> Proc {
         let mut cmd = Command::new(mock_producer());
-        cmd.arg("--endpoint")
+        cmd.env(STALL_LOG_ENV, self.stall_log())
+            .arg("--endpoint")
             .arg(self.endpoint())
             .arg("--replay")
             .arg(trace)
