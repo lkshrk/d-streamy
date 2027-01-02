@@ -1284,7 +1284,7 @@ mod tests {
         let mut payload = cw.commit;
         payload.extend(cw.welcome.unwrap());
         let (tid, announce) = server.on_commit_welcome(&payload).unwrap();
-        client.process_commit(&announce[2..]).unwrap();
+        client.process_commit(&announce[2..], &[9999]).unwrap();
         client.prepare_transition(tid, 1).unwrap();
         client.execute_transition(tid).unwrap();
         client
@@ -1313,7 +1313,7 @@ mod tests {
         payload.extend(cw.welcome.unwrap());
         let (tid, announce) = server.on_commit_welcome(&payload).unwrap();
         assert_ne!(tid, 0);
-        client.process_commit(&announce[2..]).unwrap();
+        client.process_commit(&announce[2..], &[9999]).unwrap();
         client.prepare_transition(tid, 1).unwrap();
         assert!(!client.is_ready());
         client.require_e2ee().unwrap();

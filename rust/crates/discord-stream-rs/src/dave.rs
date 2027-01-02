@@ -174,12 +174,17 @@ impl DaveHandler {
 
     /// Handle binary op 29: MLS_ANNOUNCE_COMMIT_TRANSITION.
     /// Returns whether the commit applies; an ignored commit needs no transition.
-    pub fn process_commit(&mut self, data: &[u8]) -> Result<bool, DaveError> {
+    /// Fails if the commit adds a user missing from `recognized_users`.
+    pub fn process_commit(
+        &mut self,
+        data: &[u8],
+        recognized_users: &[u64],
+    ) -> Result<bool, DaveError> {
         let Some(s) = &mut self.inner else {
             return Ok(false);
         };
         let applied = s
-            .process_commit(data)
+            .process_commit(data, Some(recognized_users))
             .map_err(|e| DaveError::ProcessCommit(e.to_string()))?;
         debug!("DAVE: MLS commit processed (applied: {applied})");
         Ok(applied)

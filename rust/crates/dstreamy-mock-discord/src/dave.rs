@@ -213,7 +213,7 @@ impl DaveServer {
             .flatten()
         {
             let applied = if member.is_ready() {
-                member.process_commit(commit).map_err(davey)?
+                member.process_commit(commit, None).map_err(davey)?
             } else if let Some(welcome) = welcome {
                 member.process_welcome(welcome, None).map_err(davey)?;
                 true
@@ -348,7 +348,7 @@ mod tests {
         payload.extend(cw.welcome.unwrap());
         let (tid, announce) = server.on_commit_welcome(&payload).unwrap();
         assert_eq!(tid, 1);
-        client.process_commit(&announce[2..]).unwrap();
+        client.process_commit(&announce[2..], None).unwrap();
         client.prepare_transition(tid, 1).unwrap();
         client.execute_transition(tid).unwrap();
         assert!(client.is_ready());
@@ -385,7 +385,7 @@ mod tests {
         let joined = commit_proposals(&mut client, server.add_guest_proposal(8888).unwrap());
         let (tid, announce) = server.on_commit_welcome(&joined).unwrap();
         assert_eq!(tid, 2);
-        client.process_commit(&announce[2..]).unwrap();
+        client.process_commit(&announce[2..], None).unwrap();
         client.prepare_transition(tid, 1).unwrap();
         client.execute_transition(tid).unwrap();
         assert!(server.has_guest());
@@ -399,7 +399,7 @@ mod tests {
         let left = commit_proposals(&mut client, server.remove_guest_proposal().unwrap());
         let (tid, announce) = server.on_commit_welcome(&left).unwrap();
         assert_eq!(tid, 3);
-        client.process_commit(&announce[2..]).unwrap();
+        client.process_commit(&announce[2..], None).unwrap();
         client.prepare_transition(tid, 1).unwrap();
         client.execute_transition(tid).unwrap();
         assert!(!server.has_guest());

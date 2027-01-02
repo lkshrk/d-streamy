@@ -24,7 +24,7 @@ test-hooks = []
 
 [dependencies]
 # DAVE / E2EE
-davey = "0.2"
+davey = "0.4"
 
 # Async runtime
 tokio = { version = "1", features = ["full"] }

@@ -273,7 +273,7 @@ mod tests {
         let mut payload = cw.commit.clone();
         payload.extend(cw.welcome.unwrap());
         let (tid, announce) = server.on_commit_welcome(&payload).unwrap();
-        client.process_commit(&announce[2..]).unwrap();
+        client.process_commit(&announce[2..], None).unwrap();
         client.prepare_transition(tid, 1).unwrap();
         client.execute_transition(tid).unwrap();
         client
