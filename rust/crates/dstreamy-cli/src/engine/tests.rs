@@ -1600,6 +1600,43 @@ mod mock_discord {
         f.engine.shutdown().await;
     }
 
+    #[test]
+    fn status_during_health_updates_does_not_deadlock() {
+        let (done, finished) = std::sync::mpsc::channel();
+        // Detached, so a deadlock fails the test instead of hanging the runtime's shutdown.
+        std::thread::spawn(move || {
+            let rt = tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(4)
+                .enable_all()
+                .build()
+                .unwrap();
+            rt.block_on(async {
+                let f = Fixture::new().await;
+                f.engine.start(params(), None).await.unwrap();
+                let conn = f.engine.current().unwrap().seq;
+                let stop = Arc::new(AtomicBool::new(false));
+                let (engine, stopped) = (f.engine.clone(), stop.clone());
+                let updates = tokio::spawn(async move {
+                    let health = SessionEvent::Health(super::snapshot(0, 0, 50));
+                    while !stopped.load(Ordering::Relaxed) {
+                        engine.apply_event(conn, &health).await;
+                        tokio::task::yield_now().await;
+                    }
+                });
+                for _ in 0..2_000 {
+                    f.engine.status().await;
+                }
+                stop.store(true, Ordering::Relaxed);
+                updates.await.unwrap();
+                f.engine.shutdown().await;
+            });
+            done.send(()).unwrap();
+        });
+        finished
+            .recv_timeout(T)
+            .expect("status and a health update deadlocked");
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn status_follows_a_move_to_another_channel() {
         let f = Fixture::new().await;

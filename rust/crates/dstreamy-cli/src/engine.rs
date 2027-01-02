@@ -843,24 +843,28 @@ impl Engine {
             stats: e.handle.stats().map(SourceCounters::from),
             ..SourceView::from(&*e.handle.state().borrow())
         });
+        // Separate statements: inside the literal each guard would live until it ends, across the `conn` lock.
+        let started_by = session.as_ref().and(*lock(&self.started_by));
+        let stats = lock(&self.last_stats).stats.clone();
+        let connect_error = self
+            .current()
+            .filter(|c| {
+                c.live()
+                    || matches!(
+                        *c.session.state().borrow(),
+                        SessionState::Stopped {
+                            reason: StopReason::GaveUp { .. }
+                        }
+                    )
+            })
+            .and_then(|_| lock(&self.connect_error).clone());
         Status {
-            started_by: session.as_ref().and(*lock(&self.started_by)),
+            started_by,
             session,
             source,
-            stats: lock(&self.last_stats).stats.clone(),
+            stats,
             account,
-            connect_error: self
-                .current()
-                .filter(|c| {
-                    c.live()
-                        || matches!(
-                            *c.session.state().borrow(),
-                            SessionState::Stopped {
-                                reason: StopReason::GaveUp { .. }
-                            }
-                        )
-                })
-                .and_then(|_| lock(&self.connect_error).clone()),
+            connect_error,
         }
     }
 
