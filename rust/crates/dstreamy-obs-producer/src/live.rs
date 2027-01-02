@@ -154,6 +154,22 @@ pub struct LiveStats {
 }
 
 impl LiveStats {
+    /// Without a viewer there is no one to share keys with, so encryption has not started yet.
+    pub fn awaits_viewer(&self) -> bool {
+        self.viewers == Some(0)
+            && self.service.is_some_and(|s| {
+                s.e2ee == Encryption::Unencrypted && s.dave_protocol_version.is_some_and(|v| v > 0)
+            })
+    }
+
+    /// Discord can read the media, and a viewer would not change that.
+    pub fn unencrypted(&self) -> bool {
+        !self.awaits_viewer()
+            && self
+                .service
+                .is_some_and(|s| s.e2ee == Encryption::Unencrypted)
+    }
+
     /// Frames viewers miss: dropped by the output in OBS plus lost in the service.
     pub fn missed(&self) -> u64 {
         self.dropped + self.service.map_or(0, |s| s.dropped_video)

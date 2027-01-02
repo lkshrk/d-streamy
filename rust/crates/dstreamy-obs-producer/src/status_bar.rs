@@ -282,6 +282,9 @@ pub fn status_lines(stats: &LiveStats) -> Vec<String> {
         let encryption = match service.e2ee {
             crate::live::Encryption::Unknown => "Encryption: unknown",
             crate::live::Encryption::Encrypted => "End-to-end encrypted",
+            crate::live::Encryption::Unencrypted if stats.awaits_viewer() => {
+                "Encryption starts when someone watches"
+            }
             crate::live::Encryption::Unencrypted => "Unencrypted: Discord can read this stream",
         };
         lines.push(match service.dave_protocol_version {
