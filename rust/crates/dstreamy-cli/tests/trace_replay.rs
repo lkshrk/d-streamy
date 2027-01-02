@@ -334,13 +334,14 @@ fn paced<F>(
             stall_summary(&stalls, first)
         )));
     }
-    assert!(
-        checked.len() * 2 >= pairs.len(),
-        "{what}: only {} of {} frames arrived outside a stall of the mock's runtime or its catch-up; {}",
-        checked.len(),
-        pairs.len(),
-        stall_summary(&stalls, first)
-    );
+    if checked.len() * 2 < pairs.len() {
+        return Err(Stalled(format!(
+            "{what}: only {} of {} frames arrived outside a stall of the mock's runtime or its catch-up; {}",
+            checked.len(),
+            pairs.len(),
+            stall_summary(&stalls, first)
+        )));
+    }
     let off: Vec<i64> = checked
         .iter()
         // The reference frame's lag is 0 by construction, so a late reference would count as its own outlier.
@@ -1753,6 +1754,45 @@ fn retry_annotations_stay_on_one_line() {
         annotation("a: 50% late\nb"),
         "::warning title=trace replay retried::a: 50%25 late%0Ab"
     );
+}
+
+#[test]
+fn a_stall_before_a_dense_start_is_inconclusive_not_a_failure() {
+    let start = Instant::now();
+    let stalls = [(
+        start - Duration::from_millis(1_029),
+        start - Duration::from_millis(196),
+    )];
+    let sent: Vec<Sent> = (0..34i64)
+        .map(|i| i * 19_000)
+        .chain((1..=22).map(|i| 627_000 + i * 196_000))
+        .map(|us| Sent {
+            key: us.to_le_bytes().to_vec(),
+            pts_us: us,
+            dts_usec: us,
+        })
+        .collect();
+    let arrived: Vec<(Vec<u8>, Instant)> = sent
+        .iter()
+        .map(|s| {
+            let due = start + Duration::from_micros(s.dts_usec as u64);
+            (s.key.clone(), due)
+        })
+        .collect();
+    let recorded: Vec<&(Vec<u8>, Instant)> = arrived.iter().collect();
+    let verdict = paced(
+        &recorded,
+        |a| a.0.clone(),
+        |a| a.1,
+        &sent,
+        33_333,
+        &stalls,
+        "synthetic",
+    );
+    let Err(Stalled(why)) = verdict else {
+        panic!("{verdict:?}")
+    };
+    assert!(why.contains("only 22 of 56 frames"), "{why}");
 }
 
 #[test]
