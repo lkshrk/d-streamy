@@ -1554,7 +1554,7 @@ checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 
 [[package]]
 name = "dstreamy-capture-linux"
-version = "2.0.6"
+version = "2.1.0"
 dependencies = [
  "ashpd",
  "async-trait",
@@ -1571,7 +1571,7 @@ dependencies = [
 
 [[package]]
 name = "dstreamy-capture-macos"
-version = "2.0.6"
+version = "2.1.0"
 dependencies = [
  "async-trait",
  "dstreamy-media",
@@ -1586,7 +1586,7 @@ dependencies = [
 
 [[package]]
 name = "dstreamy-cli"
-version = "2.0.6"
+version = "2.1.0"
 dependencies = [
  "assert_cmd",
  "async-trait",
@@ -1629,7 +1629,7 @@ dependencies = [
 
 [[package]]
 name = "dstreamy-core"
-version = "2.0.6"
+version = "2.1.0"
 dependencies = [
  "directories",
  "serde",
@@ -1642,7 +1642,7 @@ dependencies = [
 
 [[package]]
 name = "dstreamy-discord"
-version = "2.0.6"
+version = "2.1.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -1674,7 +1674,7 @@ dependencies = [
 
 [[package]]
 name = "dstreamy-ipc"
-version = "2.0.6"
+version = "2.1.0"
 dependencies = [
  "dstreamy-ipc",
  "futures-util",
@@ -1691,7 +1691,7 @@ dependencies = [
 
 [[package]]
 name = "dstreamy-media"
-version = "2.0.6"
+version = "2.1.0"
 dependencies = [
  "async-trait",
  "dstreamy-core",
@@ -1707,7 +1707,7 @@ dependencies = [
 
 [[package]]
 name = "dstreamy-mock-discord"
-version = "2.0.6"
+version = "2.1.0"
 dependencies = [
  "davey",
  "discord-stream-rs",
@@ -1732,7 +1732,7 @@ dependencies = [
 
 [[package]]
 name = "dstreamy-obs-packet"
-version = "2.0.6"
+version = "2.1.0"
 dependencies = [
  "openh264",
  "proptest",
@@ -1740,7 +1740,7 @@ dependencies = [
 
 [[package]]
 name = "dstreamy-obs-producer"
-version = "2.0.6"
+version = "2.1.0"
 dependencies = [
  "dstreamy-core",
  "dstreamy-ipc",
@@ -1758,7 +1758,7 @@ dependencies = [
 
 [[package]]
 name = "dstreamy-test-producer"
-version = "2.0.6"
+version = "2.1.0"
 dependencies = [
  "clap",
  "dstreamy-core",
