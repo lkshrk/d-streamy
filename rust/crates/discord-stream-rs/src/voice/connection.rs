@@ -1196,17 +1196,17 @@ impl VoiceConnection {
                 }
                 let transition_id = u16::from_be_bytes([frame.payload[0], frame.payload[1]]) as u64;
                 let body = &frame.payload[2..];
+                let mut recognized: Vec<u64> = self
+                    .connected_users
+                    .iter()
+                    .filter_map(|s| s.parse().ok())
+                    .collect();
+                let own = self.dave().user_id();
+                recognized.push(own);
                 let result = if op == VoiceOpCodeBinary::MlsWelcome {
-                    let mut recognized: Vec<u64> = self
-                        .connected_users
-                        .iter()
-                        .filter_map(|s| s.parse().ok())
-                        .collect();
-                    let own = self.dave().user_id();
-                    recognized.push(own);
                     self.dave().process_welcome(body, &recognized)
                 } else {
-                    self.dave().process_commit(body)
+                    self.dave().process_commit(body, &recognized)
                 };
                 match result {
                     Ok(false) => {
