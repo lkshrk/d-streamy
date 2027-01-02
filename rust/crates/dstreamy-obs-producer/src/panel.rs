@@ -526,9 +526,7 @@ pub fn panel_view(
     } else {
         state_fix
     };
-    let state_fix = if live
-        .and_then(|s| s.service)
-        .is_some_and(|s| s.e2ee == crate::live::Encryption::Unencrypted)
+    let state_fix = if live.is_some_and(LiveStats::unencrypted)
         && !state_fix.contains("Discord can read this stream")
     {
         format!("{state_fix} · Unencrypted: Discord can read this stream")
@@ -763,6 +761,44 @@ mod tests {
                 .contains("7 audio packets dropped in OBS")
         );
         assert_eq!(stats.missed(), 5);
+    }
+
+    #[test]
+    fn an_encryptable_stream_without_viewers_waits_instead_of_warning() {
+        let state = live(picked(true));
+        let panel = |viewers, version| {
+            let health = serde_json::json!({"type":"health", "reconnecting":false, "reconnects":0, "e2ee":"unencrypted", "dave_protocol_version":version});
+            let stats = LiveStats {
+                service: ServiceHealth::from_event(&health),
+                viewers,
+                ..LiveStats::default()
+            };
+            panel_view(&state, Some(&stats), &sources(), false)
+        };
+
+        let waiting = panel(Some(0), 1);
+        assert_eq!(waiting.state_line, "Live · Waiting for a viewer");
+        assert!(
+            waiting
+                .status
+                .tooltip
+                .contains("Encryption starts when someone watches")
+        );
+        assert_eq!(waiting.tone, Tone::Live);
+        for text in [
+            &waiting.state_fix,
+            &waiting.state_tooltip,
+            &waiting.status.tooltip,
+        ] {
+            assert!(!text.contains("Unencrypted"), "{text}");
+        }
+
+        for (viewers, version) in [(Some(1), 1), (None, 1), (Some(0), 0)] {
+            let warning = panel(viewers, version);
+            assert_eq!(warning.state_line, "Unencrypted stream");
+            assert_eq!(warning.tone, Tone::Attention);
+            assert!(warning.state_tooltip.contains("Unencrypted"));
+        }
     }
 
     #[test]

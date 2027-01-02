@@ -251,15 +251,18 @@ fn active_view(
             tooltip,
             stop,
         ),
-        PanelState::Live { .. }
-            if live
-                .and_then(|s| s.service)
-                .is_some_and(|s| s.e2ee == crate::live::Encryption::Unencrypted) =>
-        {
+        PanelState::Live { .. } if live.is_some_and(LiveStats::unencrypted) => StateView::new(
+            Tone::Attention,
+            "Unencrypted stream".to_owned(),
+            "Discord can read this stream".to_owned(),
+            tooltip,
+            stop,
+        ),
+        PanelState::Live { channel, .. } if live.is_some_and(LiveStats::awaits_viewer) => {
             StateView::new(
-                Tone::Attention,
-                "Unencrypted stream".to_owned(),
-                "Discord can read this stream".to_owned(),
+                Tone::Live,
+                format!("Live · {channel}"),
+                "Waiting for a viewer".to_owned(),
                 tooltip,
                 stop,
             )
