@@ -8,7 +8,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 pub const STALL_LOG_ENV: &str = "DSTREAMY_TEST_STALL_LOG";
 
 const TICK: Duration = Duration::from_millis(2);
-const MIN: Duration = Duration::from_millis(10);
+/// macOS coalesces an idle process's timers, which stretches a tick to about 18 ms.
+const MIN: Duration = Duration::from_millis(40);
 
 /// Runs on a plain thread, so a blocked async runtime is not mistaken for a frozen process.
 pub fn start_from_env() {
@@ -25,7 +26,7 @@ pub fn start_from_env() {
             let before = Instant::now();
             std::thread::sleep(TICK);
             let slept = before.elapsed();
-            if slept > TICK + MIN {
+            if is_freeze(slept) {
                 let end = SystemTime::now()
                     .duration_since(UNIX_EPOCH)
                     .unwrap_or_default();
@@ -37,4 +38,19 @@ pub fn start_from_env() {
             }
         }
     });
+}
+
+fn is_freeze(slept: Duration) -> bool {
+    slept >= MIN
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_coalesced_timer_is_not_a_freeze() {
+        assert!(!is_freeze(Duration::from_millis(18)));
+        assert!(is_freeze(Duration::from_millis(140)));
+    }
 }

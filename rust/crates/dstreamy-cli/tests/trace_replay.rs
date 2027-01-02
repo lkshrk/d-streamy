@@ -255,7 +255,7 @@ fn merged(mut stalls: Vec<Stall>) -> Vec<Stall> {
 #[derive(Debug)]
 struct Stalled(String);
 
-/// Arrival at the mock follows the trace's libobs dts, except during or just after a stall of the mock's runtime.
+/// Arrival at the mock follows the trace's libobs dts, except during or just after a stall.
 fn assert_paced<F>(
     recorded: &[&F],
     key: impl Fn(&F) -> Vec<u8>,
@@ -330,7 +330,7 @@ fn paced<F>(
     let unexcused: Vec<_> = pairs.iter().filter(|(f, _)| !after_stall(at(f))).collect();
     if unexcused.len() < MIN_MEDIAN_FRAMES && pairs.len() >= MIN_MEDIAN_FRAMES {
         return Err(Stalled(format!(
-            "{what}: only {} of {} frames arrived outside a stall of the mock's runtime, too few for a baseline; {}",
+            "{what}: only {} of {} frames arrived outside a stall, too few for a baseline; {}",
             unexcused.len(),
             pairs.len(),
             stall_summary(&stalls, first)
@@ -375,7 +375,7 @@ fn paced<F>(
     }
     if checked.len() * 2 < pairs.len() {
         return Err(Stalled(format!(
-            "{what}: only {} of {} frames arrived outside a stall of the mock's runtime or its catch-up; {}",
+            "{what}: only {} of {} frames arrived outside a stall or its catch-up; {}",
             checked.len(),
             pairs.len(),
             stall_summary(&stalls, first)
